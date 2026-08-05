@@ -1,0 +1,516 @@
+"""MediaGo — 1-bo'lim: Instagram / YouTube / TikTok / Snapchat yuklovchisi.
+
+Havola yuborilganda <b>Video · Audio · Rasm · Info · Doira</b> tugmalari chiqadi.
+Tugmalar hech qachon yo'qolmaydi: bosilgani ✅ bilan belgilanadi, ammo
+qayta bosilsa yana ishlaydi — bitta havoladan hamma turdagi faylni olish mumkin.
+"""
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import html
+import re
+from pathlib import Path
+
+from aiogram import F, Router
+from aiogram.enums import ChatAction
+from aiogram.exceptions import TelegramBadRequest
+from aiogram.fsm.context import FSMContext
+from aiogram.types import CallbackQuery, FSInputFile, InputMediaPhoto, Message
+
+from config import EFFECTS, MAX_FILE_BYTES, MAX_FILE_MB
+from core import storage
+from core.animations import Loader, keep_action, typing
+from core.i18n import t
+from core.states import Download
+from core.ui import edit_or_send, refresh_markup
+from keyboards import kb
+from services import ads, downloader, videotools
+
+router = Router(name="download")
+
+# Bir vaqtning o'zida ko'p yuklamalarni cheklaymiz (serverni himoya qilish)
+_GATE = asyncio.Semaphore(3)
+
+
+# ──────────────────────────── bo'limga kirish ───────────────────────
+
+async def open_section(message: Message, state: FSMContext, lang: str) -> None:
+    await state.set_state(Download.waiting_link)
+    await message.answer(t("dl_intro", lang), reply_markup=kb.cancel_home(lang))
+
+
+@router.callback_query(F.data == "nav:dl")
+async def cb_open(callback: CallbackQuery, state: FSMContext, lang: str) -> None:
+    await callback.answer()
+    await state.set_state(Download.waiting_link)
+    await edit_or_send(callback, t("dl_intro", lang), kb.cancel_home(lang))
+
+
+# ──────────────────────────── havolani qabul qilish ─────────────────
+
+@router.message(Download.waiting_link, F.text)
+async def on_link(message: Message, state: FSMContext, lang: str) -> None:
+    await handle_link(message, state, lang)
+
+
+async def handle_link(message: Message, state: FSMContext, lang: str) -> None:
+    """Havolani tahlil qilib, format tugmalarini chiqaradi."""
+    url = downloader.find_url(message.text or message.caption)
+    if not url:
+        await message.answer(t("dl_bad_link", lang), reply_markup=kb.cancel_home(lang))
+        return
+
+    await typing(message.bot, message.chat.id)
+    loader = Loader(message, t("dl_analyzing", lang), frames="spinner", interval=0.4)
+    await loader.start()
+    try:
+        info = await downloader.get_info(url)
+    except Exception as e:
+        await loader.stop()
+        # Telegram kanali va shunga o'xshash havolalar — xom yt-dlp xatosi o'rniga tushuntirish
+        if _is_unsupported(url, e):
+            await message.answer(t("dl_unsupported", lang), reply_markup=kb.cancel_home(lang))
+        else:
+            await message.answer(
+                t("dl_error", lang, err=html.escape(_short_err(e))),
+                reply_markup=kb.cancel_home(lang),
+            )
+        return
+    finally:
+        with contextlib.suppress(Exception):
+            await loader.stop()
+
+    token = storage.put_token(
+        {
+            "url": url,
+            "platform": info.platform,
+            "platform_name": info.platform_name,
+            "icon": info.icon,
+            "title": info.title,
+            "uploader": info.uploader,
+            "duration": info.duration,
+            "duration_str": info.duration_str,
+            "views_str": info.views_str,
+            "images": info.images,
+            "has_video": info.has_video,
+            "has_audio": info.has_audio,
+            "qualities": [
+                {"height": q.height, "size": q.size, "fps": q.fps} for q in info.qualities
+            ],
+            "used": set(),
+        }
+    )
+
+    await state.clear()
+    await message.answer(
+        t(
+            "dl_found",
+            lang,
+            icon=info.icon,
+            platform=info.platform_name,
+            title=f"📌 <b>{html.escape(info.title[:120])}</b>",
+        ),
+        reply_markup=kb.download_formats(lang, token),
+    )
+
+
+# ──────────────────────────── tugmalar ──────────────────────────────
+
+@router.callback_query(F.data.startswith("dl:"))
+async def cb_download(callback: CallbackQuery, lang: str) -> None:
+    try:
+        _, token, kind = callback.data.split(":", 2)
+    except ValueError:
+        await callback.answer()
+        return
+
+    data = storage.get_token(token)
+    if not data:
+        await callback.answer(t("dl_expired", lang), show_alert=True)
+        return
+
+    await callback.answer()
+    message = callback.message
+    if message is None:
+        return
+
+    if kind == "info":
+        await _send_info(message, data, lang)
+        _mark_used(token, data, kind)
+        await refresh_markup(callback, kb.download_formats(lang, token, data["used"]))
+        return
+
+    if kind == "quality":
+        qualities = data.get("qualities") or []
+        if not qualities:
+            await callback.answer(t("dl_no_video", lang), show_alert=True)
+            return
+        await edit_or_send(
+            callback,
+            t("dl_quality_title", lang, title=html.escape(data["title"][:100]), limit=MAX_FILE_MB),
+            kb.quality_menu(lang, token, qualities, MAX_FILE_BYTES),
+        )
+        return
+
+    if kind == "back":
+        await edit_or_send(
+            callback,
+            t(
+                "dl_found",
+                lang,
+                icon=data["icon"],
+                platform=data["platform_name"],
+                title=f"📌 <b>{html.escape(data['title'][:120])}</b>",
+            ),
+            kb.download_formats(lang, token, data.get("used") or set()),
+        )
+        return
+
+    async with _GATE:
+        try:
+            if kind == "video":
+                await _deliver_video(message, data, lang)
+            elif kind == "audio":
+                await _deliver_audio(message, data, lang)
+            elif kind == "photo":
+                await _deliver_photos(message, data, lang)
+            elif kind == "circle":
+                await _deliver_circle(message, data, lang)
+            else:
+                return
+        except Exception as e:
+            await message.answer(t("dl_error", lang, err=html.escape(_short_err(e))))
+            return
+
+    _mark_used(token, data, kind)
+    await refresh_markup(callback, kb.download_formats(lang, token, data["used"]))
+    await storage.a(storage.bump, "downloads")
+    await ads.after_download(message, callback.from_user.id, kind, data.get("platform"))
+
+
+@router.callback_query(F.data.startswith("dlq:"))
+async def cb_quality(callback: CallbackQuery, lang: str) -> None:
+    """Tanlangan sifatda yuklab beradi (kerak bo'lsa qismlarga bo'lib)."""
+    try:
+        _, token, raw_height = callback.data.split(":", 2)
+        height = int(raw_height)
+    except ValueError:
+        await callback.answer()
+        return
+
+    data = storage.get_token(token)
+    if not data:
+        await callback.answer(t("dl_expired", lang), show_alert=True)
+        return
+
+    await callback.answer()
+    if callback.message is None:
+        return
+
+    async with _GATE:
+        try:
+            await _deliver_video(callback.message, data, lang, height=height, announce=False)
+        except Exception as e:
+            await callback.message.answer(t("dl_error", lang, err=html.escape(_short_err(e))))
+            return
+
+    _mark_used(token, data, "video")
+    await refresh_markup(callback, kb.download_formats(lang, token, data["used"]))
+    await storage.a(storage.bump, "downloads")
+    await ads.after_download(callback.message, callback.from_user.id, "video", data.get("platform"))
+
+
+def _mark_used(token: str, data: dict, kind: str) -> None:
+    used = set(data.get("used") or set())
+    used.add(kind)
+    data["used"] = used
+    storage.update_token(token, used=used)
+
+
+# ──────────────────────────── yetkazib berish ───────────────────────
+
+async def _send_info(message: Message, data: dict, lang: str) -> None:
+    await message.answer(
+        t(
+            "dl_info",
+            lang,
+            title=html.escape(data["title"][:120]),
+            uploader=html.escape(data["uploader"]),
+            duration=data["duration_str"],
+            views=data["views_str"],
+            platform=data["platform_name"],
+        )
+    )
+
+
+async def _caption(message: Message, data: dict, lang: str, meta: str = "") -> str:
+    me = await message.bot.me()
+    return t(
+        "dl_caption",
+        lang,
+        icon=data["icon"],
+        title=html.escape(data["title"][:120]),
+        meta=meta,
+        bot=me.username,
+    )
+
+
+class _Progress:
+    """yt-dlp foizini Loader'ga uzatuvchi ko'prik."""
+
+    def __init__(self) -> None:
+        self.value = 0.0
+
+    def __call__(self, percent: float) -> None:
+        self.value = percent
+
+    def read(self) -> float:
+        return self.value
+
+
+async def _guard_size(message: Message, path: Path, lang: str) -> bool:
+    size = path.stat().st_size
+    if size > MAX_FILE_BYTES:
+        await message.answer(t("dl_too_big", lang, size=f"{size / 1024 / 1024:.1f}", limit=MAX_FILE_MB))
+        return False
+    return True
+
+
+async def _deliver_video(
+    message: Message, data: dict, lang: str, *, height: int | None = None, announce: bool = True
+) -> None:
+    """Videoni yuboradi.
+
+    Katta videolar uchun:
+      1) limitga sig'adigan eng yuqori sifat avtomatik tanlanadi;
+      2) baribir sig'masa — video qismlarga bo'lib ketma-ket yuboriladi.
+    Shu tariqa uzun/og'ir videolar ham to'liq yetkaziladi.
+    """
+    if not data.get("has_video"):
+        await message.answer(t("dl_no_video", lang))
+        return
+
+    qualities = [
+        downloader.Quality(height=q["height"], size=q.get("size") or 0, fps=q.get("fps") or 0)
+        for q in (data.get("qualities") or [])
+    ]
+
+    if height:
+        target = height
+    else:
+        target = downloader.pick_height(qualities, MAX_FILE_BYTES) if qualities else 1080
+        top = max((q.height for q in qualities), default=0)
+        if announce and top and target < top:
+            await message.answer(t("dl_auto_quality", lang, height=target))
+
+    prog = _Progress()
+    loader = Loader(
+        message, t("dl_downloading", lang), frames="download", interval=0.6, percent_source=prog.read
+    )
+    await loader.start()
+    path: Path | None = None
+    parts: list[Path] = []
+    try:
+        path = await downloader.download_video(data["url"], progress=prog, max_height=target)
+        prog.value = 100.0
+
+        if path.stat().st_size <= MAX_FILE_BYTES:
+            await loader.set_text(t("dl_uploading", lang))
+            await _send_one_video(message, path, data, lang)
+        else:
+            # limitdan katta — qismlarga bo'lib yuboramiz
+            await loader.set_text(t("dl_splitting", lang))
+            parts = await videotools.split_video(path, MAX_FILE_BYTES)
+            await loader.set_text(t("dl_uploading", lang))
+            await _send_parts(message, parts, data, lang)
+            await loader.stop()
+            await message.answer(t("dl_parts_done", lang, n=len(parts)))
+            return
+    finally:
+        await loader.stop()
+        downloader.cleanup_many(parts)
+        downloader.cleanup(path)
+
+    await message.answer(t("dl_done", lang))
+
+
+async def _send_one_video(message: Message, path: Path, data: dict, lang: str) -> None:
+    meta = await videotools.probe(path)
+    thumb = await videotools.make_thumbnail(path, at=min(1.0, max(0.0, meta.get("duration", 1) / 3)))
+
+    stop = asyncio.Event()
+    action = asyncio.create_task(keep_action(message.bot, message.chat.id, ChatAction.UPLOAD_VIDEO, stop))
+    try:
+        await message.answer_video(
+            video=FSInputFile(path),
+            caption=await _caption(message, data, lang, f"🎬 {meta.get('width', 0)}×{meta.get('height', 0)}"),
+            duration=int(meta.get("duration") or 0),
+            width=meta.get("width") or None,
+            height=meta.get("height") or None,
+            thumbnail=FSInputFile(thumb) if thumb else None,
+            supports_streaming=True,
+            message_effect_id=EFFECTS["fire"] if message.chat.type == "private" else None,
+        )
+    finally:
+        stop.set()
+        with contextlib.suppress(Exception):
+            await action
+
+
+async def _send_parts(message: Message, parts: list[Path], data: dict, lang: str) -> None:
+    total = len(parts)
+    title = html.escape(data["title"][:60])
+    for i, part in enumerate(parts, 1):
+        size = part.stat().st_size
+        if size > MAX_FILE_BYTES:
+            await message.answer(
+                t("dl_part_too_big", lang, i=i, size=f"{size / 1024 / 1024:.1f}")
+            )
+            continue
+
+        meta = await videotools.probe(part)
+        await typing(message.bot, message.chat.id, ChatAction.UPLOAD_VIDEO)
+        await message.answer_video(
+            video=FSInputFile(part),
+            caption=t("dl_part_caption", lang, i=i, n=total, title=title),
+            duration=int(meta.get("duration") or 0),
+            width=meta.get("width") or None,
+            height=meta.get("height") or None,
+            supports_streaming=True,
+        )
+
+
+async def _deliver_audio(message: Message, data: dict, lang: str) -> None:
+    if not data.get("has_audio"):
+        await message.answer(t("dl_no_audio", lang))
+        return
+
+    prog = _Progress()
+    loader = Loader(
+        message, t("dl_downloading", lang), frames="music", interval=0.5, percent_source=prog.read
+    )
+    await loader.start()
+    path: Path | None = None
+    try:
+        path = await downloader.download_audio(data["url"], progress=prog)
+        prog.value = 100.0
+        await loader.set_text(t("dl_converting", lang))
+
+        if not await _guard_size(message, path, lang):
+            return
+
+        meta = await videotools.probe(path)
+        stop = asyncio.Event()
+        action = asyncio.create_task(keep_action(message.bot, message.chat.id, ChatAction.UPLOAD_VOICE, stop))
+        try:
+            await message.answer_audio(
+                audio=FSInputFile(path),
+                title=data["title"][:60] or "MediaGo",
+                performer=data["uploader"][:40] or "MediaGo",
+                duration=int(meta.get("duration") or data.get("duration") or 0),
+                caption=await _caption(message, data, lang, "🎵 MP3 · 192 kbps"),
+                message_effect_id=EFFECTS["heart"] if message.chat.type == "private" else None,
+            )
+        finally:
+            stop.set()
+            with contextlib.suppress(Exception):
+                await action
+    finally:
+        await loader.stop()
+        downloader.cleanup(path)
+
+    await message.answer(t("dl_done", lang))
+
+
+async def _deliver_photos(message: Message, data: dict, lang: str) -> None:
+    images: list[str] = list(data.get("images") or [])
+    if not images:
+        await message.answer(t("dl_no_photo", lang))
+        return
+
+    loader = Loader(message, t("dl_downloading", lang), frames="dots", interval=0.5)
+    await loader.start()
+    paths: list[Path] = []
+    try:
+        paths = await downloader.download_images(images)
+        if not paths:
+            await loader.stop()
+            await message.answer(t("dl_no_photo", lang))
+            return
+
+        await loader.set_text(t("dl_uploading", lang))
+        await typing(message.bot, message.chat.id, ChatAction.UPLOAD_PHOTO)
+        caption = await _caption(message, data, lang, f"🖼 ×{len(paths)}")
+
+        if len(paths) == 1:
+            await message.answer_photo(photo=FSInputFile(paths[0]), caption=caption)
+        else:
+            for chunk_start in range(0, len(paths), 10):
+                chunk = paths[chunk_start : chunk_start + 10]
+                media = [
+                    InputMediaPhoto(media=FSInputFile(p), caption=caption if i == 0 and chunk_start == 0 else None)
+                    for i, p in enumerate(chunk)
+                ]
+                await message.answer_media_group(media=media)
+    finally:
+        await loader.stop()
+        downloader.cleanup_many(paths)
+
+    await message.answer(t("dl_done", lang))
+
+
+async def _deliver_circle(message: Message, data: dict, lang: str) -> None:
+    """Havoladagi videoni to'g'ridan-to'g'ri doira videoga aylantiradi."""
+    if not data.get("has_video"):
+        await message.answer(t("dl_no_video", lang))
+        return
+
+    prog = _Progress()
+    loader = Loader(message, t("dl_downloading", lang), frames="circle", interval=0.45, percent_source=prog.read)
+    await loader.start()
+    src: Path | None = None
+    note: Path | None = None
+    try:
+        src = await downloader.download_video(data["url"], progress=prog, max_height=720)
+        prog.value = 100.0
+        await loader.set_text(t("ci_processing", lang))
+        note = await videotools.to_video_note(src, "crop")
+
+        if not await _guard_size(message, note, lang):
+            return
+
+        await typing(message.bot, message.chat.id, ChatAction.UPLOAD_VIDEO_NOTE)
+        meta = await videotools.probe(note)
+        await message.answer_video_note(
+            video_note=FSInputFile(note),
+            duration=int(meta.get("duration") or 0),
+            length=512,
+        )
+    finally:
+        await loader.stop()
+        downloader.cleanup(note)
+        downloader.cleanup(src)
+
+    await message.answer(t("ci_done", lang), reply_markup=kb.back_home(lang))
+
+
+# ──────────────────────────── yordamchi ─────────────────────────────
+
+_NON_MEDIA_HOSTS = re.compile(
+    r"^https?://(?:www\.)?(?:t(?:elegram)?\.me|telegram\.org|wa\.me|discord\.gg)/", re.IGNORECASE
+)
+
+
+def _is_unsupported(url: str, e: Exception) -> bool:
+    """Havola umuman media emasmi (Telegram kanali, chat va h.k.)?"""
+    if _NON_MEDIA_HOSTS.match(url or ""):
+        return True
+    text = str(e).lower()
+    return "unsupported url" in text or "no video formats" in text
+
+
+def _short_err(e: Exception) -> str:
+    msg = str(e).replace("ERROR: ", "").strip()
+    msg = msg.split("\n")[0]
+    return msg[:200] or e.__class__.__name__

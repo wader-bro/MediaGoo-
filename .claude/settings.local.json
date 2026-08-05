@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(python -m pip install --quiet Pillow 2>&1)",
+      "PowerShell(python d:\\\\projects\\\\MediaGo_Bot\\\\tools\\\\make_assets.py)",
+      "PowerShell(python -m pip install --quiet \"aiogram>=3.15,<4.0\" yt-dlp python-dotenv aiohttp 2>&1)",
+      "PowerShell(python -c \"import aiogram, yt_dlp; print\\('aiogram', aiogram.__version__\\); print\\('yt-dlp', yt_dlp.version.__version__\\)\")",
+      "PowerShell(\"=== essential done ===\")",
+      "PowerShell(python \"C:\\\\Users\\\\user\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\d--projects-MediaGo-Bot\\\\3fd09eb8-b1ea-4beb-85ef-137a0d1c2e3d\\\\scratchpad\\\\dp_test.py\")",
+      "PowerShell(python \"C:\\\\Users\\\\user\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\d--projects-MediaGo-Bot\\\\3fd09eb8-b1ea-4beb-85ef-137a0d1c2e3d\\\\scratchpad\\\\smoke.py\" 2>&1)",
+      "PowerShell(\"--- smoke qayta ---\")"
+    ]
+  }
+}

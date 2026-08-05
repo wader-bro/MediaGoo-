@@ -1,0 +1,25 @@
+# Sirlar
+.env
+cookies.txt
+
+# Ma'lumotlar bazasi va vaqtinchalik fayllar
+*.db
+downloads/
+*.log
+logs/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+
+# IDE / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini

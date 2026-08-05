@@ -1,0 +1,33 @@
+# ═══════════════════════════════════════════
+#  MediaGo Bot — dependencies
+# ═══════════════════════════════════════════
+
+# Telegram framework
+aiogram>=3.15,<4.0
+
+# Media downloading (YouTube / TikTok / Instagram / Snapchat ...)
+yt-dlp>=2024.12.13
+
+# HTTP
+aiohttp>=3.9
+
+# Config
+python-dotenv>=1.0
+
+# Music recognition (Shazam)  — optional but recommended
+shazamio>=0.7.0
+
+# Asset generation (logo + intro gif)
+Pillow>=10.0
+
+# Optional: OCR for "find music by photo/screenshot"
+#   Requires Tesseract binary:  https://github.com/UB-Mannheim/tesseract/wiki
+pytesseract>=0.3.10
+
+# ── Admin panel: ma'lumotlar bazasi ──
+# PostgreSQL — asosiy baza (DBeaver Community bilan mos)
+SQLAlchemy[asyncio]>=2.0
+asyncpg>=0.29          # PostgreSQL drayveri
+aiosqlite>=0.19        # SQLite zaxirasi (DATABASE_URL bo'sh bo'lganda)
+alembic>=1.13          # migratsiyalar
+greenlet>=3.0          # SQLAlchemy async uchun zarur
