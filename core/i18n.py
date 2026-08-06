@@ -331,6 +331,22 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "dl_btn_mpl": "🎬 Media playlist",
         "dl_btn_save_media": "💾 Playlistga o'tkazilsinmi?",
         "dl_btn_save_audio": "🎶 Musiqa playlistiga o'tkazilsinmi?",
+        "mu_btn_save": "🎶 Musiqa playlistiga yuklash",
+        "mpl_btn_save": "🎬 Video playlistiga yuklash",
+        "pl_btn_select": "☑️ Belgilash",
+        "pl_btn_select_off": "✖️ Belgilashni bekor qilish",
+        "pl_btn_select_all": "✔️ Hammasini belgilash",
+        "pl_btn_delete_sel": "🗑 O'chirish ({n})",
+        "pl_select_hint": (
+            "☑️ <b>Belgilab o'chirish</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "Kerakli yozuvlarni bosib belgilang, so'ng\n"
+            "«🗑 O'chirish» tugmasini bosing.\n\n"
+            "✅ Belgilangan: <b>{k}</b> ta · jami <b>{n}</b> ta"
+        ),
+        "pl_none_selected": "Avval kamida bitta yozuvni belgilang",
+        "pl_removed_many": "🗑 {k} ta yozuv o'chirildi",
+        "dl_from_cache": "⚡️ Tayyor — darhol yuborildi",
 
         # — Doira video —
         "ci_intro": (
@@ -787,6 +803,22 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "dl_btn_mpl": "🎬 Медиа плейлист",
         "dl_btn_save_media": "💾 Перенести в плейлист?",
         "dl_btn_save_audio": "🎶 Перенести в музыкальный плейлист?",
+        "mu_btn_save": "🎶 В музыкальный плейлист",
+        "mpl_btn_save": "🎬 В видео плейлист",
+        "pl_btn_select": "☑️ Выбрать",
+        "pl_btn_select_off": "✖️ Отменить выбор",
+        "pl_btn_select_all": "✔️ Выбрать все",
+        "pl_btn_delete_sel": "🗑 Удалить ({n})",
+        "pl_select_hint": (
+            "☑️ <b>Выбор и удаление</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "Отметьте нужные записи нажатием, затем\n"
+            "нажмите «🗑 Удалить».\n\n"
+            "✅ Отмечено: <b>{k}</b> · всего <b>{n}</b>"
+        ),
+        "pl_none_selected": "Сначала отметьте хотя бы одну запись",
+        "pl_removed_many": "🗑 Удалено записей: {k}",
+        "dl_from_cache": "⚡️ Готово — отправлено мгновенно",
 
         "ci_intro": (
             "⭕️ <b>КРУГЛОЕ ВИДЕО</b>\n"
@@ -1234,6 +1266,22 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "dl_btn_mpl": "🎬 Media playlist",
         "dl_btn_save_media": "💾 Move to playlist?",
         "dl_btn_save_audio": "🎶 Move to music playlist?",
+        "mu_btn_save": "🎶 Save to music playlist",
+        "mpl_btn_save": "🎬 Save to video playlist",
+        "pl_btn_select": "☑️ Select",
+        "pl_btn_select_off": "✖️ Cancel selection",
+        "pl_btn_select_all": "✔️ Select all",
+        "pl_btn_delete_sel": "🗑 Delete ({n})",
+        "pl_select_hint": (
+            "☑️ <b>Select and delete</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "Tap the entries you want, then press\n"
+            "«🗑 Delete».\n\n"
+            "✅ Selected: <b>{k}</b> · total <b>{n}</b>"
+        ),
+        "pl_none_selected": "Select at least one entry first",
+        "pl_removed_many": "🗑 Deleted {k} entries",
+        "dl_from_cache": "⚡️ Ready — sent instantly",
 
         "ci_intro": (
             "⭕️ <b>VIDEO NOTE</b>\n"

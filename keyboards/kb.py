@@ -153,39 +153,37 @@ def download_menu(lang: str) -> InlineKeyboardMarkup:
 
 
 def save_media(lang: str, token: str, saved: bool = False) -> InlineKeyboardMarkup:
-    """Yuklab bo'lgach: «Playlistga o'tkazilsinmi?» (video/rasm uchun)."""
+    """Yuborilgan video/rasm ostidagi «🎬 Video playlistiga yuklash» tugmasi."""
     top = (
         InlineKeyboardButton(text=f"✅ {t('mpl_saved', lang)}", callback_data="noop")
         if saved
-        else InlineKeyboardButton(text=t("dl_btn_save_media", lang), callback_data=f"mplsave:{token}")
+        else InlineKeyboardButton(text=t("mpl_btn_save", lang), callback_data=f"mplsave:{token}")
     )
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [top],
-            [
-                InlineKeyboardButton(text=t("dl_btn_mpl", lang), callback_data="nav:mpl"),
-                InlineKeyboardButton(text=t("btn_home", lang), callback_data="nav:home"),
-            ],
-        ]
-    )
+    return InlineKeyboardMarkup(inline_keyboard=[[top]])
 
 
 def save_audio(lang: str, token: str, saved: bool = False) -> InlineKeyboardMarkup:
-    """Yuklab bo'lgach: «Musiqa playlistiga o'tkazilsinmi?» (audio uchun)."""
+    """Yuborilgan audio ostidagi «🎶 Musiqa playlistiga yuklash» tugmasi."""
     top = (
         InlineKeyboardButton(text=f"✅ {t('pl_saved', lang)}", callback_data="noop")
         if saved
-        else InlineKeyboardButton(text=t("dl_btn_save_audio", lang), callback_data=f"plsave:{token}")
+        else InlineKeyboardButton(text=t("mu_btn_save", lang), callback_data=f"plsave:{token}")
     )
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [top],
-            [
-                InlineKeyboardButton(text=t("mu_btn_playlist", lang), callback_data="nav:pl"),
-                InlineKeyboardButton(text=t("btn_home", lang), callback_data="nav:home"),
-            ],
-        ]
+    return InlineKeyboardMarkup(inline_keyboard=[[top]])
+
+
+def save_track(lang: str, token: str, saved: bool = False) -> InlineKeyboardMarkup:
+    """Musiqa bo'limida yuborilgan qo'shiq ostidagi playlist tugmasi.
+
+    Qo'shiqlar endi playlistga **avtomatik qo'shilmaydi** — foydalanuvchi
+    o'zi tanlaydi.
+    """
+    top = (
+        InlineKeyboardButton(text=f"✅ {t('pl_saved', lang)}", callback_data="noop")
+        if saved
+        else InlineKeyboardButton(text=t("mu_btn_save", lang), callback_data=f"mus:{token}")
     )
+    return InlineKeyboardMarkup(inline_keyboard=[[top]])
 
 
 def quality_menu(lang: str, token: str, qualities: list[dict], max_bytes: int) -> InlineKeyboardMarkup:
@@ -351,11 +349,34 @@ def music_page(
 
 # ──────────────────────────── playlist ──────────────────────────────
 
-def playlist_page(lang: str, items: list[dict], page: int) -> InlineKeyboardMarkup:
-    """Saqlangan qo'shiqlar: har bir qatorda «qo'shiq» + «🗑 o'chirish».
+def _pager(lang: str, prefix: str, page: int, pages: int) -> list[InlineKeyboardButton]:
+    return [
+        InlineKeyboardButton(
+            text=t("mu_prev", lang),
+            callback_data=f"{prefix}{page - 1}" if page > 0 else "noop",
+        ),
+        InlineKeyboardButton(text=f"{page + 1}/{pages}", callback_data="noop"),
+        InlineKeyboardButton(
+            text=t("mu_next", lang),
+            callback_data=f"{prefix}{page + 1}" if page < pages - 1 else "noop",
+        ),
+    ]
 
-    items — [{"id":…, "title":…, "artist":…}, …] (eng yangisi birinchi).
+
+def playlist_page(
+    lang: str,
+    items: list[dict],
+    page: int,
+    *,
+    select: bool = False,
+    selected: set[int] | None = None,
+) -> InlineKeyboardMarkup:
+    """Saqlangan qo'shiqlar.
+
+    Oddiy holat — «qo'shiq» + «🗑». Belgilash holatida (`select=True`) har bir
+    yozuv oldida ☑️/⬜️ turadi va bir necha yozuvni birdaniga o'chirish mumkin.
     """
+    selected = selected or set()
     pages = max(1, (len(items) + PER_PAGE - 1) // PER_PAGE)
     page = max(0, min(page, pages - 1))
     start = page * PER_PAGE
@@ -366,6 +387,17 @@ def playlist_page(lang: str, items: list[dict], page: int) -> InlineKeyboardMark
         title = item.get("title") or "—"
         artist = item.get("artist") or ""
         label = f"{title} — {artist}" if artist else title
+        if select:
+            mark = "☑️" if item["id"] in selected else "⬜️"
+            rows.append(
+                [
+                    InlineKeyboardButton(
+                        text=f"{mark} {label[:48]}",
+                        callback_data=f"plsx:{item['id']}:{page}",
+                    )
+                ]
+            )
+            continue
         rows.append(
             [
                 InlineKeyboardButton(
@@ -377,27 +409,37 @@ def playlist_page(lang: str, items: list[dict], page: int) -> InlineKeyboardMark
         )
 
     if pages > 1:
+        rows.append(_pager(lang, "plsp:" if select else "plp:", page, pages))
+
+    if select:
         rows.append(
             [
                 InlineKeyboardButton(
-                    text=t("mu_prev", lang),
-                    callback_data=f"plp:{page - 1}" if page > 0 else "noop",
+                    text=t("pl_btn_delete_sel", lang, n=len(selected)),
+                    callback_data=f"plsdel:{page}",
                 ),
-                InlineKeyboardButton(text=f"{page + 1}/{pages}", callback_data="noop"),
                 InlineKeyboardButton(
-                    text=t("mu_next", lang),
-                    callback_data=f"plp:{page + 1}" if page < pages - 1 else "noop",
+                    text=t("pl_btn_select_all", lang), callback_data=f"plsall:{page}"
                 ),
             ]
         )
+        rows.append(
+            [InlineKeyboardButton(text=t("pl_btn_select_off", lang), callback_data=f"plsoff:{page}")]
+        )
+        return InlineKeyboardMarkup(inline_keyboard=rows)
 
     rows.append(
         [
+            InlineKeyboardButton(text=t("pl_btn_select", lang), callback_data=f"plsel:{page}"),
             InlineKeyboardButton(text=t("pl_btn_clear", lang), callback_data="plc:ask"),
-            InlineKeyboardButton(text=t("mu_btn_again", lang), callback_data="nav:mu"),
         ]
     )
-    rows.append([InlineKeyboardButton(text=t("btn_home", lang), callback_data="nav:home")])
+    rows.append(
+        [
+            InlineKeyboardButton(text=t("mu_btn_again", lang), callback_data="nav:mu"),
+            InlineKeyboardButton(text=t("btn_home", lang), callback_data="nav:home"),
+        ]
+    )
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -423,17 +465,36 @@ def playlist_clear_confirm(lang: str) -> InlineKeyboardMarkup:
 
 # ───────────────────────── media playlist ───────────────────────────
 
-def media_playlist_page(lang: str, items: list[dict], page: int) -> InlineKeyboardMarkup:
-    """Saqlangan media havolalar: «media» + «🗑 o'chirish» qatorlari."""
+def media_playlist_page(
+    lang: str,
+    items: list[dict],
+    page: int,
+    *,
+    select: bool = False,
+    selected: set[int] | None = None,
+) -> InlineKeyboardMarkup:
+    """Saqlangan media havolalar. `select=True` — belgilab o'chirish rejimi."""
+    selected = selected or set()
     pages = max(1, (len(items) + PER_PAGE - 1) // PER_PAGE)
     page = max(0, min(page, pages - 1))
     start = page * PER_PAGE
     chunk = items[start : start + PER_PAGE]
 
     rows: list[list[InlineKeyboardButton]] = []
-    for offset, item in enumerate(chunk):
+    for item in chunk:
         icon = item.get("icon") or "🎬"
         title = item.get("title") or "—"
+        if select:
+            mark = "☑️" if item["id"] in selected else "⬜️"
+            rows.append(
+                [
+                    InlineKeyboardButton(
+                        text=f"{mark} {title[:48]}",
+                        callback_data=f"mplsx:{item['id']}:{page}",
+                    )
+                ]
+            )
+            continue
         rows.append(
             [
                 InlineKeyboardButton(
@@ -445,27 +506,41 @@ def media_playlist_page(lang: str, items: list[dict], page: int) -> InlineKeyboa
         )
 
     if pages > 1:
+        rows.append(_pager(lang, "mplsp:" if select else "mplp:", page, pages))
+
+    if select:
         rows.append(
             [
                 InlineKeyboardButton(
-                    text=t("mu_prev", lang),
-                    callback_data=f"mplp:{page - 1}" if page > 0 else "noop",
+                    text=t("pl_btn_delete_sel", lang, n=len(selected)),
+                    callback_data=f"mplsdel:{page}",
                 ),
-                InlineKeyboardButton(text=f"{page + 1}/{pages}", callback_data="noop"),
                 InlineKeyboardButton(
-                    text=t("mu_next", lang),
-                    callback_data=f"mplp:{page + 1}" if page < pages - 1 else "noop",
+                    text=t("pl_btn_select_all", lang), callback_data=f"mplsall:{page}"
                 ),
             ]
         )
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=t("pl_btn_select_off", lang), callback_data=f"mplsoff:{page}"
+                )
+            ]
+        )
+        return InlineKeyboardMarkup(inline_keyboard=rows)
 
     rows.append(
         [
+            InlineKeyboardButton(text=t("pl_btn_select", lang), callback_data=f"mplsel:{page}"),
             InlineKeyboardButton(text=t("mpl_btn_clear", lang), callback_data="mplc:ask"),
-            InlineKeyboardButton(text=t("menu_download", lang), callback_data="nav:dl"),
         ]
     )
-    rows.append([InlineKeyboardButton(text=t("btn_home", lang), callback_data="nav:home")])
+    rows.append(
+        [
+            InlineKeyboardButton(text=t("menu_download", lang), callback_data="nav:dl"),
+            InlineKeyboardButton(text=t("btn_home", lang), callback_data="nav:home"),
+        ]
+    )
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 

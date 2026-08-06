@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import html
+import re
 from pathlib import Path
 
 from aiogram import F, Router
@@ -21,7 +22,7 @@ from core.animations import Loader, keep_action, typing
 from core.files import save_tg_file
 from core.i18n import t
 from core.states import Music
-from core.ui import edit_or_send
+from core.ui import edit_or_send, refresh_markup
 from keyboards import kb
 from services import ads, downloader, music, videotools
 
@@ -472,21 +473,66 @@ async def cb_video_audio(callback: CallbackQuery, lang: str) -> None:
 
 # ──────────────────────── qo'shiqni yuklab berish ───────────────────
 
+def _track_key(data: dict, query: str) -> str:
+    """Kesh kaliti: bir marta yuborilgan qo'shiq qayta yuklanmaydi."""
+    url = (data.get("url") or "").strip()
+    if url:
+        return f"mp3:{url}"
+    return "mp3q:" + re.sub(r"[^a-z0-9а-яё]+", "", query.lower())[:120]
+
+
 async def send_track(
-    message: Message, data: dict, user_id: int, lang: str, *, save: bool = True
+    message: Message, data: dict, user_id: int, lang: str, *, offer_save: bool = True
 ) -> bool:
-    """Qo'shiqni yuklab, mp3 ko'rinishida yuboradi.
+    """Qo'shiqni mp3 ko'rinishida yuboradi.
 
     `data` — {"title", "artist", "url", "q"/"query"} ko'rinishidagi lug'at:
     qidiruv natijasi ham, playlistdagi yozuv ham shu shaklga tushadi.
-    `save=True` bo'lsa qo'shiq foydalanuvchi playlistiga qo'shiladi.
-    Muvaffaqiyatli yuborilgan bo'lsa True qaytaradi.
+
+    Qo'shiq playlistga **avtomatik qo'shilmaydi** — xabar ostida
+    «🎶 Musiqa playlistiga yuklash» tugmasi chiqadi (`offer_save`).
+
+    TEZLIK: avval Telegram keshi tekshiriladi — o'sha qo'shiq ilgari
+    yuborilgan bo'lsa, `file_id` orqali bir zumda yuboriladi.
     """
     title = (data.get("title") or "—")
     artist = (data.get("artist") or "")
     query = data.get("q") or data.get("query") or f"{title} {artist}".strip()
+    key = _track_key(data, query)
 
-    sent = False
+    markup = None
+    if offer_save:
+        token = storage.put_token(
+            {"track": {"title": title, "artist": artist, "url": data.get("url"), "q": query}}
+        )
+        markup = kb.save_track(lang, token)
+
+    async def deliver(audio, duration: int) -> Message:
+        me = await message.bot.me()
+        return await message.answer_audio(
+            audio=audio,
+            title=title[:60],
+            performer=artist[:40] or "—",
+            duration=duration,
+            caption=f"🎵 <b>{html.escape(title)}</b>\n👤 {html.escape(artist)}\n\n🤖 @{me.username}",
+            reply_markup=markup,
+            message_effect_id=EFFECTS["heart"] if message.chat.type == "private" else None,
+        )
+
+    # ── tez yo'l: allaqachon Telegram'da bor ──
+    cached = await storage.a(storage.cached_media, key)
+    if cached:
+        try:
+            await typing(message.bot, message.chat.id, ChatAction.UPLOAD_VOICE)
+            await deliver(cached["file_id"], cached["duration"])
+            await storage.a(storage.bump, "downloads")
+            await ads.after_download(message, user_id, "music")
+            return True
+        except Exception:
+            # file_id eskirgan/yaroqsiz — keshdan olib tashlab, odatdagidek yuklaymiz
+            await storage.a(storage.drop_cached_media, key)
+
+    sent: Message | None = None
     async with _GATE:
         loader = Loader(message, t("mu_downloading", lang), frames="download", interval=0.5)
         await loader.start()
@@ -504,16 +550,7 @@ async def send_track(
                 keep_action(message.bot, message.chat.id, ChatAction.UPLOAD_VOICE, stop)
             )
             try:
-                me = await message.bot.me()
-                await message.answer_audio(
-                    audio=FSInputFile(path),
-                    title=title[:60],
-                    performer=artist[:40] or "—",
-                    duration=int(meta.get("duration") or 0),
-                    caption=f"🎵 <b>{html.escape(title)}</b>\n👤 {html.escape(artist)}\n\n🤖 @{me.username}",
-                    message_effect_id=EFFECTS["heart"] if message.chat.type == "private" else None,
-                )
-                sent = True
+                sent = await deliver(FSInputFile(path), int(meta.get("duration") or 0))
             finally:
                 stop.set()
                 with contextlib.suppress(Exception):
@@ -524,13 +561,14 @@ async def send_track(
             await loader.stop()
             downloader.cleanup(path)
 
-    if not sent:
+    if sent is None:
         return False
 
-    # Yuborilgan qo'shiq foydalanuvchining playlistiga tushadi
-    if save:
-        with contextlib.suppress(Exception):
-            await storage.a(storage.playlist_add, user_id, title, artist, data.get("url"), query)
+    # Keyingi safar shu qo'shiq bir zumda yuborilishi uchun file_id saqlanadi
+    if sent.audio:
+        await storage.a(
+            storage.cache_media, key, sent.audio.file_id, "audio", sent.audio.duration or 0
+        )
 
     await storage.a(storage.bump, "downloads")
     await ads.after_download(message, user_id, "music")
@@ -557,3 +595,25 @@ async def cb_download_track(callback: CallbackQuery, lang: str) -> None:
     if callback.message is None:
         return
     await send_track(callback.message, data, callback.from_user.id, lang)
+
+
+@router.callback_query(F.data.startswith("mus:"))
+async def cb_save_track(callback: CallbackQuery, lang: str) -> None:
+    """Yuborilgan qo'shiqni musiqa playlistiga qo'shadi (foydalanuvchi xohlasa)."""
+    token = callback.data.split(":", 1)[1]
+    payload = storage.get_token(token)
+    track = (payload or {}).get("track")
+    if not track:
+        await callback.answer(t("dl_expired", lang), show_alert=True)
+        return
+
+    added = await storage.a(
+        storage.playlist_add,
+        callback.from_user.id,
+        track.get("title") or "—",
+        track.get("artist") or "",
+        track.get("url"),
+        track.get("q"),
+    )
+    await callback.answer(t("pl_saved" if added else "pl_exists", lang))
+    await refresh_markup(callback, kb.save_track(lang, token, saved=True))

@@ -73,6 +73,16 @@ def init() -> None:
                 ON media_playlist (user_id, url);
             CREATE INDEX IF NOT EXISTS ix_media_playlist_user
                 ON media_playlist (user_id, id);
+
+            -- Telegram file_id keshi: bir marta yuklangan media qayta
+            -- so'ralganda darhol (yuklab o'tirmasdan) yuboriladi.
+            CREATE TABLE IF NOT EXISTS file_cache (
+                key        TEXT PRIMARY KEY,
+                file_id    TEXT NOT NULL,
+                kind       TEXT NOT NULL DEFAULT '',
+                duration   INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL
+            );
             """
         )
         db.commit()
@@ -252,6 +262,21 @@ def playlist_clear(user_id: int) -> int:
     return cur.rowcount
 
 
+def playlist_remove_many(user_id: int, ids: list[int] | set[int]) -> int:
+    """Bir nechta qo'shiqni birdaniga o'chiradi (belgilab o'chirish uchun)."""
+    ids = [int(i) for i in ids]
+    if not ids:
+        return 0
+    marks = ",".join("?" * len(ids))
+    with _lock:
+        db = _db()
+        cur = db.execute(
+            f"DELETE FROM playlist WHERE user_id=? AND id IN ({marks})", (user_id, *ids)
+        )
+        db.commit()
+    return cur.rowcount
+
+
 def playlist_count(user_id: int) -> int:
     with _lock:
         row = _db().execute(
@@ -346,12 +371,73 @@ def media_clear(user_id: int) -> int:
     return cur.rowcount
 
 
+def media_remove_many(user_id: int, ids: list[int] | set[int]) -> int:
+    """Bir nechta mediani birdaniga o'chiradi."""
+    ids = [int(i) for i in ids]
+    if not ids:
+        return 0
+    marks = ",".join("?" * len(ids))
+    with _lock:
+        db = _db()
+        cur = db.execute(
+            f"DELETE FROM media_playlist WHERE user_id=? AND id IN ({marks})", (user_id, *ids)
+        )
+        db.commit()
+    return cur.rowcount
+
+
 def media_count(user_id: int) -> int:
     with _lock:
         row = _db().execute(
             "SELECT COUNT(*) AS c FROM media_playlist WHERE user_id=?", (user_id,)
         ).fetchone()
     return int(row["c"]) if row else 0
+
+
+# ───────────────────────── Telegram file keshi ──────────────────────
+# Bir marta yuborilgan fayl Telegram serverida qoladi va uni `file_id`
+# bo'yicha qayta yuborish mumkin — bu yuklab olish va yuklashni butunlay
+# chetlab o'tadi, ya'ni javob bir necha soniya o'rniga bir zumda keladi.
+
+FILE_CACHE_TTL = 60 * 60 * 24 * 60  # 60 kun
+
+
+def cached_media(key: str) -> dict[str, Any] | None:
+    """Kesh yozuvi: {"file_id": …, "duration": …} yoki None."""
+    if not key:
+        return None
+    with _lock:
+        row = _db().execute(
+            "SELECT file_id, duration, created_at FROM file_cache WHERE key=?", (key,)
+        ).fetchone()
+    if not row:
+        return None
+    if int(time.time()) - int(row["created_at"]) > FILE_CACHE_TTL:
+        drop_cached_media(key)
+        return None
+    return {"file_id": row["file_id"], "duration": int(row["duration"] or 0)}
+
+
+def cache_media(key: str, file_id: str, kind: str = "", duration: int = 0) -> None:
+    if not key or not file_id:
+        return
+    with _lock:
+        db = _db()
+        db.execute(
+            "INSERT INTO file_cache (key, file_id, kind, duration, created_at) VALUES (?,?,?,?,?)"
+            " ON CONFLICT(key) DO UPDATE SET file_id=excluded.file_id,"
+            " duration=excluded.duration, created_at=excluded.created_at",
+            (key, file_id, kind, int(duration or 0), int(time.time())),
+        )
+        db.commit()
+
+
+def drop_cached_media(key: str) -> None:
+    """Telegram file_id ni qabul qilmasa — yozuvni olib tashlaymiz."""
+    with _lock:
+        db = _db()
+        db.execute("DELETE FROM file_cache WHERE key=?", (key,))
+        db.commit()
 
 
 # ────────────────────────── callback tokenlari ──────────────────────

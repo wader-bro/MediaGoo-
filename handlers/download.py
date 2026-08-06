@@ -315,6 +315,51 @@ class _Progress:
         return self.value
 
 
+async def _send_cached(
+    message: Message, key: str, kind: str, data: dict, lang: str, token: str
+) -> bool:
+    """Ilgari yuborilgan faylni `file_id` orqali bir zumda qaytaradi.
+
+    Telegram bir marta yuklangan faylni o'zida saqlaydi — shuning uchun
+    o'sha havola qayta so'ralganda yuklab olish ham, qayta yuklash ham
+    kerak emas: javob soniyalar o'rniga darhol keladi.
+    """
+    cached = await storage.a(storage.cached_media, key)
+    if not cached:
+        return False
+
+    try:
+        await typing(
+            message.bot,
+            message.chat.id,
+            ChatAction.UPLOAD_VIDEO if kind == "video" else ChatAction.UPLOAD_VOICE,
+        )
+        if kind == "video":
+            await message.answer_video(
+                video=cached["file_id"],
+                caption=await _caption(message, data, lang, "⚡️"),
+                duration=cached["duration"],
+                supports_streaming=True,
+                reply_markup=kb.save_media(lang, token) if token else None,
+            )
+        else:
+            await message.answer_audio(
+                audio=cached["file_id"],
+                title=data["title"][:60] or "MediaGo",
+                performer=data["uploader"][:40] or "MediaGo",
+                duration=cached["duration"],
+                caption=await _caption(message, data, lang, "🎵 MP3 · 192 kbps"),
+                reply_markup=kb.save_audio(lang, token) if token else None,
+            )
+    except Exception:
+        # file_id yaroqsiz bo'lib qolgan — keshdan olib tashlaymiz
+        await storage.a(storage.drop_cached_media, key)
+        return False
+
+    await message.answer(t("dl_from_cache", lang))
+    return True
+
+
 async def _guard_size(message: Message, path: Path, lang: str) -> bool:
     size = path.stat().st_size
     if size > MAX_FILE_BYTES:
@@ -356,6 +401,11 @@ async def _deliver_video(
         if announce and top and target < top:
             await message.answer(t("dl_auto_quality", lang, height=target))
 
+    # ── tez yo'l: shu video shu sifatda allaqachon Telegram'da bor ──
+    key = f"dlv:{data['url']}:{target}"
+    if await _send_cached(message, key, "video", data, lang, token):
+        return
+
     prog = _Progress()
     loader = Loader(
         message, t("dl_downloading", lang), frames="download", interval=0.6, percent_source=prog.read
@@ -369,7 +419,11 @@ async def _deliver_video(
 
         if path.stat().st_size <= MAX_FILE_BYTES:
             await loader.set_text(t("dl_uploading", lang))
-            await _send_one_video(message, path, data, lang)
+            sent = await _send_one_video(message, path, data, lang, token=token)
+            if sent is not None and sent.video:
+                await storage.a(
+                    storage.cache_media, key, sent.video.file_id, "video", sent.video.duration or 0
+                )
         else:
             # limitdan katta — qismlarga bo'lib yuboramiz
             await loader.set_text(t("dl_splitting", lang))
@@ -387,20 +441,19 @@ async def _deliver_video(
         downloader.cleanup_many(parts)
         downloader.cleanup(path)
 
-    await message.answer(
-        t("dl_done", lang),
-        reply_markup=kb.save_media(lang, token) if token else None,
-    )
+    await message.answer(t("dl_done", lang))
 
 
-async def _send_one_video(message: Message, path: Path, data: dict, lang: str) -> None:
+async def _send_one_video(
+    message: Message, path: Path, data: dict, lang: str, *, token: str = ""
+) -> Message | None:
     meta = await videotools.probe(path)
     thumb = await videotools.make_thumbnail(path, at=min(1.0, max(0.0, meta.get("duration", 1) / 3)))
 
     stop = asyncio.Event()
     action = asyncio.create_task(keep_action(message.bot, message.chat.id, ChatAction.UPLOAD_VIDEO, stop))
     try:
-        await message.answer_video(
+        return await message.answer_video(
             video=FSInputFile(path),
             caption=await _caption(message, data, lang, f"🎬 {meta.get('width', 0)}×{meta.get('height', 0)}"),
             duration=int(meta.get("duration") or 0),
@@ -408,6 +461,7 @@ async def _send_one_video(message: Message, path: Path, data: dict, lang: str) -
             height=meta.get("height") or None,
             thumbnail=FSInputFile(thumb) if thumb else None,
             supports_streaming=True,
+            reply_markup=kb.save_media(lang, token) if token else None,
             message_effect_id=EFFECTS["fire"] if message.chat.type == "private" else None,
         )
     finally:
@@ -444,12 +498,18 @@ async def _deliver_audio(message: Message, data: dict, lang: str, *, token: str 
         await message.answer(t("dl_no_audio", lang))
         return
 
+    # ── tez yo'l: shu havolaning audiosi allaqachon Telegram'da bor ──
+    key = f"dla:{data['url']}"
+    if await _send_cached(message, key, "audio", data, lang, token):
+        return
+
     prog = _Progress()
     loader = Loader(
         message, t("dl_downloading", lang), frames="music", interval=0.5, percent_source=prog.read
     )
     await loader.start()
     path: Path | None = None
+    sent: Message | None = None
     try:
         path = await downloader.download_audio(data["url"], progress=prog)
         prog.value = 100.0
@@ -462,12 +522,14 @@ async def _deliver_audio(message: Message, data: dict, lang: str, *, token: str 
         stop = asyncio.Event()
         action = asyncio.create_task(keep_action(message.bot, message.chat.id, ChatAction.UPLOAD_VOICE, stop))
         try:
-            await message.answer_audio(
+            # «🎶 Musiqa playlistiga yuklash» tugmasi audio xabarining ostida turadi
+            sent = await message.answer_audio(
                 audio=FSInputFile(path),
                 title=data["title"][:60] or "MediaGo",
                 performer=data["uploader"][:40] or "MediaGo",
                 duration=int(meta.get("duration") or data.get("duration") or 0),
                 caption=await _caption(message, data, lang, "🎵 MP3 · 192 kbps"),
+                reply_markup=kb.save_audio(lang, token) if token else None,
                 message_effect_id=EFFECTS["heart"] if message.chat.type == "private" else None,
             )
         finally:
@@ -478,11 +540,11 @@ async def _deliver_audio(message: Message, data: dict, lang: str, *, token: str 
         await loader.stop()
         downloader.cleanup(path)
 
-    # Yuklangan qo'shiqni musiqa playlistiga o'tkazish taklifi
-    await message.answer(
-        t("dl_done", lang),
-        reply_markup=kb.save_audio(lang, token) if token else None,
-    )
+    if sent is not None and sent.audio:
+        await storage.a(
+            storage.cache_media, key, sent.audio.file_id, "audio", sent.audio.duration or 0
+        )
+    await message.answer(t("dl_done", lang))
 
 
 async def _deliver_photos(message: Message, data: dict, lang: str, *, token: str = "") -> None:
@@ -494,6 +556,7 @@ async def _deliver_photos(message: Message, data: dict, lang: str, *, token: str
     loader = Loader(message, t("dl_downloading", lang), frames="dots", interval=0.5)
     await loader.start()
     paths: list[Path] = []
+    single = False
     try:
         paths = await downloader.download_images(images)
         if not paths:
@@ -506,8 +569,14 @@ async def _deliver_photos(message: Message, data: dict, lang: str, *, token: str
         caption = await _caption(message, data, lang, f"🖼 ×{len(paths)}")
 
         if len(paths) == 1:
-            await message.answer_photo(photo=FSInputFile(paths[0]), caption=caption)
+            await message.answer_photo(
+                photo=FSInputFile(paths[0]),
+                caption=caption,
+                reply_markup=kb.save_media(lang, token) if token else None,
+            )
+            single = True
         else:
+            single = False
             for chunk_start in range(0, len(paths), 10):
                 chunk = paths[chunk_start : chunk_start + 10]
                 media = [
@@ -519,9 +588,10 @@ async def _deliver_photos(message: Message, data: dict, lang: str, *, token: str
         await loader.stop()
         downloader.cleanup_many(paths)
 
+    # Media guruhiga tugma biriktirib bo'lmaydi — u alohida xabarda beriladi
     await message.answer(
         t("dl_done", lang),
-        reply_markup=kb.save_media(lang, token) if token else None,
+        reply_markup=None if single or not token else kb.save_media(lang, token),
     )
 
 

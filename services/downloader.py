@@ -261,8 +261,14 @@ def _base_opts(url: str | None = None) -> dict[str, Any]:
         "fragment_retries": 3,
         "socket_timeout": 30,
         "nocheckcertificate": True,
-        # parallel bo'laklar soni — yuklashni sezilarli tezlashtiradi
-        "concurrent_fragment_downloads": 8,
+        # TEZLIK sozlamalari:
+        #  • parallel bo'laklar — DASH/HLS oqimlarini bir necha kanalda tortadi
+        #  • 10 MB lik bo'laklar — YouTube'ning bitta ulanishdagi tezlik
+        #    cheklovini aylanib o'tadi (kichik bo'laklar sekinroq)
+        #  • kattaroq bufer — diskka yozish uzilishlarini kamaytiradi
+        "concurrent_fragment_downloads": 16,
+        "http_chunk_size": 10 * 1024 * 1024,
+        "buffersize": 1024 * 64,
         "restrictfilenames": True,
         "http_headers": {"User-Agent": USER_AGENT},
         "extractor_args": {
@@ -488,6 +494,29 @@ def _download_sync(url: str, out_dir: Path, opts: dict[str, Any]) -> Path | None
     return _picked_file(info, out_dir)
 
 
+# Havolaning imzosi eskirsa YouTube «403 Forbidden» qaytaradi — bu nosozlik
+# emas, shunchaki havolani qaytadan olish kerak. Foydalanuvchi xato o'rniga
+# faylni olishi uchun bunday holatda jimgina qayta urinamiz.
+_RETRYABLE = ("403", "forbidden", "expired", "unable to download video data")
+
+
+async def _download(url: str, out_dir: Path, opts: dict[str, Any], attempts: int = 3) -> Path | None:
+    last: Exception | None = None
+    for attempt in range(attempts):
+        try:
+            return await asyncio.to_thread(_download_sync, url, out_dir, opts)
+        except DownloadError as e:
+            last = e
+            text = str(e).lower()
+            if not any(marker in text for marker in _RETRYABLE) or attempt == attempts - 1:
+                raise
+            log.debug("qayta urinish (%s/%s): %s", attempt + 1, attempts, text[:120])
+            await asyncio.sleep(0.6 * (attempt + 1))
+    if last:
+        raise last
+    return None
+
+
 async def download_video(url: str, *, progress: ProgressCb = None, max_height: int = 1080) -> Path:
     """Videoni mp4 ko'rinishida yuklaydi.
 
@@ -507,7 +536,7 @@ async def download_video(url: str, *, progress: ProgressCb = None, max_height: i
         "merge_output_format": "mp4",
         "progress_hooks": [_hook(progress)],
     }
-    path = await asyncio.to_thread(_download_sync, url, out, opts)
+    path = await _download(url, out, opts)
     if not path:
         raise DownloadError("Fayl topilmadi")
 
@@ -518,7 +547,11 @@ async def download_video(url: str, *, progress: ProgressCb = None, max_height: i
 
 
 async def download_audio(url: str, *, progress: ProgressCb = None, bitrate: str = "192") -> Path:
-    """Audioni ajratib, mp3 qilib qaytaradi."""
+    """Audioni ajratib, mp3 qilib qaytaradi.
+
+    TEZLIK: ffmpeg barcha yadrolarda ishlaydi (`-threads 0`) va faqat audio
+    oqimi tortiladi — video umuman yuklanmaydi.
+    """
     out = _work_dir()
     opts = {
         "format": "ba[ext=m4a]/ba/b",
@@ -528,9 +561,10 @@ async def download_audio(url: str, *, progress: ProgressCb = None, bitrate: str 
             {"key": "FFmpegMetadata"},
             {"key": "EmbedThumbnail", "already_have_thumbnail": False},
         ],
+        "postprocessor_args": {"ffmpeg": ["-threads", "0"]},
         "writethumbnail": True,
     }
-    path = await asyncio.to_thread(_download_sync, url, out, opts)
+    path = await _download(url, out, opts)
     if not path:
         raise DownloadError("Audio topilmadi")
     if path.suffix.lower() != ".mp3":
