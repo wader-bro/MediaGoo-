@@ -113,7 +113,14 @@ def _store_result(result: music.SearchResult) -> str:
             "main_count": result.main_count,
             "chart": result.title,
             "tracks": [
-                {"title": tr.title, "artist": tr.artist, "url": tr.url, "q": tr.query}
+                {
+                    "title": tr.title,
+                    "artist": tr.artist,
+                    "url": tr.url,
+                    "q": tr.query,
+                    # trend ro'yxatida — qaysi davlat trendi ekani (bayroq)
+                    **({"flag": tr.flag} if tr.flag else {}),
+                }
                 for tr in result.tracks
             ],
         }
@@ -203,7 +210,7 @@ async def cb_chart(callback: CallbackQuery, state: FSMContext, lang: str) -> Non
 
     loader = Loader(
         message,
-        t("mu_chart_loading", lang),
+        t("mu_chart_loading" if kind == "top" else "mu_chart_loading_new", lang),
         frames="spark" if kind == "top" else "wave",
         interval=0.3,
     )

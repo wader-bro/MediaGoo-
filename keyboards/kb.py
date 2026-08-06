@@ -214,8 +214,10 @@ def music_page(
             label = f"{idx + 1}. {title}"
         else:
             label = f"{title} — {artist}" if artist else title
+        # trend ro'yxatida qo'shiq qaysi davlatniki ekani bayroq bilan ko'rinadi
+        icon = tr.get("flag") or "🎵"
         rows.append(
-            [InlineKeyboardButton(text=f"🎵 {label[:58]}", callback_data=f"mut:{token}:{idx}")]
+            [InlineKeyboardButton(text=f"{icon} {label[:58]}", callback_data=f"mut:{token}:{idx}")]
         )
 
     if pages > 1:

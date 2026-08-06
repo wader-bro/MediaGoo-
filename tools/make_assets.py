@@ -12,11 +12,12 @@ Natija:
 """
 from __future__ import annotations
 
+import contextlib
 import math
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "assets"
@@ -221,62 +222,333 @@ def build_wide(w: int = 1200, h: int = 630) -> Image.Image:
     return img
 
 
-# ───────────────────────────── intro gif ────────────────────────────
+# ═══════════════════════ intro — zamonaviy animatsiya ═══════════════
+#
+# Uslub: qorong'i «ink» fon + jonli aurora dog'lari (mesh gradient),
+# markazda shishasimon (glass) karta, aylanuvchi neon halqalar,
+# sarlavha bo'ylab yuguruvchi yorug'lik, gradient ekvalayzer va uchqunlar.
+# Barcha harakatlar davri — bitta tsikl (p: 0→1), shuning uchun GIF uzluksiz
+# takrorlanadi: «sakrash» sezilmaydi.
 
-def build_intro(width: int = 420, height: int = 420, frames: int = 30) -> list[Image.Image]:
+INTRO_TAGS = [
+    ("📥", "Instagram · YouTube · TikTok"),
+    ("🎬", "video · audio · rasm"),
+    ("🎧", "musiqa · trend qo'shiqlar"),
+    ("⭕", "doira video · nickname"),
+]
+
+EMOJI_FONTS = [
+    "C:/Windows/Fonts/seguiemj.ttf",
+    "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf",
+    "/System/Library/Fonts/Apple Color Emoji.ttc",
+]
+
+
+def emoji_font(size: int) -> ImageFont.FreeTypeFont | None:
+    """Rangli emoji shrifti. Topilmasa None — belgilar umuman chizilmaydi."""
+    for path in EMOJI_FONTS:
+        if Path(path).exists():
+            with contextlib.suppress(OSError):
+                return ImageFont.truetype(path, size)
+    return None
+
+
+def draw_emoji(d: ImageDraw.ImageDraw, xy: tuple[float, float], char: str,
+               f: ImageFont.FreeTypeFont | None, alpha: int = 255) -> float:
+    """Rangli emoji chizadi va uning kengligini qaytaradi (shrift bo'lmasa 0)."""
+    if f is None:
+        return 0.0
+    with contextlib.suppress(Exception):
+        d.text(xy, char, font=f, embedded_color=True, fill=(255, 255, 255, alpha))
+        return d.textlength(char, font=f)
+    return 0.0
+
+# Uchqunlar — takrorlanadigan tasodifiylik (seed qat'iy: har yaratishda bir xil)
+def _sparks(n: int = 26) -> list[tuple[float, float, float, float]]:
+    import random
+
+    rnd = random.Random(2024)
+    return [
+        (rnd.random(), rnd.random(), 0.35 + rnd.random() * 0.9, rnd.random())
+        for _ in range(n)
+    ]
+
+
+SPARKS = _sparks()
+
+
+def _screen(base: Image.Image, layer: Image.Image) -> Image.Image:
+    return ImageChops.screen(base, layer)
+
+
+def aurora(size: tuple[int, int], p: float) -> Image.Image:
+    """Jonli «mesh gradient» fon: to'rtta rangli dog' sekin aylanadi."""
+    S = 132
+    small = Image.new("RGB", (S, S), INK)
+
+    blobs = (
+        (VIOLET, 0.26, 0.30, 0.46, 0.00),
+        (MAGENTA, 0.74, 0.28, 0.42, 0.30),
+        (CYAN, 0.30, 0.76, 0.40, 0.62),
+        (INDIGO, 0.76, 0.74, 0.48, 0.84),
+    )
+    for color, bx, by, br, ph in blobs:
+        a = (p + ph) * math.tau
+        cx = (bx + 0.11 * math.cos(a)) * S
+        cy = (by + 0.11 * math.sin(a)) * S
+        r = br * S * (1.0 + 0.09 * math.sin(a * 2))
+        tint = tuple(int(c * 0.82) for c in color)
+        layer = Image.new("RGB", (S, S), (0, 0, 0))
+        ImageDraw.Draw(layer).ellipse([cx - r, cy - r, cx + r, cy + r], fill=tint)
+        small = _screen(small, layer.filter(ImageFilter.GaussianBlur(S * 0.14)))
+
+    return small.filter(ImageFilter.GaussianBlur(1.2)).resize(size, Image.BICUBIC).convert("RGBA")
+
+
+def _band(size: tuple[int, int], center: float, width: float) -> Image.Image:
+    """Gorizontal yorug'lik chizig'i (maska): markazda yorqin, chetlarga so'nadi."""
+    w, h = size
+    row = []
+    for x in range(w):
+        k = (x / w - center) / max(width, 1e-3)
+        row.append(int(255 * math.exp(-k * k * 4.0)))
+    line = Image.new("L", (w, 1))
+    line.putdata(row)
+    return line.resize((w, h), Image.BILINEAR)
+
+
+def glass_card(size: tuple[int, int], box: tuple[int, int, int, int], radius: int, p: float) -> Image.Image:
+    """Shishasimon karta: yarim shaffof oq qatlam + chegara + yuguruvchi aks-nur."""
+    w, h = size
+    card = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(card)
+    d.rounded_rectangle(box, radius, fill=(255, 255, 255, 26))
+    d.rounded_rectangle(box, radius, outline=(255, 255, 255, 70), width=2)
+
+    # yuqori qirradagi nozik yorug'lik
+    d.rounded_rectangle(
+        [box[0] + 6, box[1] + 4, box[2] - 6, box[1] + radius],
+        radius // 2, fill=(255, 255, 255, 16),
+    )
+
+    # diagonal aks-nur — karta ustidan sekin o'tadi
+    shine = Image.new("RGBA", (w, h), (255, 255, 255, 0))
+    alpha = _band((w, h), -0.35 + p * 1.7, 0.10).rotate(18, resample=Image.BILINEAR)
+    shape = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(shape).rounded_rectangle(box, radius, fill=255)
+    shine.putalpha(ImageChops.multiply(alpha, shape).point(lambda v: int(v * 0.30)))
+    return Image.alpha_composite(card, shine)
+
+
+def hero_mark(size: int, p: float) -> Image.Image:
+    """Belgi: qarama-qarshi aylanuvchi neon yoylar + radar to'lqinlari + play."""
+    S = size * 3
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    c = S / 2
+    R = S * 0.44
+
+    # radar to'lqinlari — markazdan tarqalib so'nadi
+    for k in range(2):
+        tt = (p * 2 + k * 0.5) % 1.0
+        rr = R * (0.52 + 0.68 * tt)
+        a = int(150 * (1 - tt) ** 1.6)
+        if a > 3:
+            d.ellipse([c - rr, c - rr, c + rr, c + rr],
+                      outline=(255, 255, 255, a), width=max(2, int(S * 0.008)))
+
+    # tayanch halqa
+    d.ellipse([c - R, c - R, c + R, c + R], outline=(255, 255, 255, 60), width=int(S * 0.016))
+
+    # ikkita yoy — qarama-qarshi yo'nalishda aylanadi
+    deg = p * 360
+    d.arc([c - R, c - R, c + R, c + R], deg, deg + 110,
+          fill=(255, 255, 255, 245), width=int(S * 0.030))
+    r2 = R * 0.80
+    d.arc([c - r2, c - r2, c + r2, c + r2], -deg + 180, -deg + 250,
+          fill=(190, 240, 255, 225), width=int(S * 0.022))
+
+    # orbitadagi nuqta va uning izi
+    for k in range(6):
+        a = math.radians(deg - k * 7)
+        x, y = c + R * math.cos(a), c + R * math.sin(a)
+        rr = S * (0.024 - k * 0.003)
+        if rr <= 0:
+            continue
+        d.ellipse([x - rr, y - rr, x + rr, y + rr],
+                  fill=(255, 255, 255, int(255 * (1 - k / 6) ** 1.4)))
+
+    # play uchburchagi — yumaloq burchakli, nafas olgandek pulslaydi
+    r = S * 0.185 * (1.0 + 0.05 * math.sin(p * math.tau))
+    corner = S * 0.028
+    cx = c + S * 0.016
+    pts = []
+    for k in range(3):
+        a = math.radians(k * 120)
+        vx, vy = cx + r * math.cos(a), c + r * math.sin(a)
+        dx, dy = cx - vx, c - vy
+        norm = math.hypot(dx, dy) or 1
+        pts.append((vx + dx / norm * corner * 1.7, vy + dy / norm * corner * 1.7))
+    d.polygon(pts, fill=(255, 255, 255, 250))
+    d.line(pts + [pts[0], pts[1]], fill=(255, 255, 255, 250), width=int(corner * 2), joint="curve")
+
+    return img.resize((size, size), Image.LANCZOS)
+
+
+def neon_equalizer(size: tuple[int, int], box: tuple[int, int, int, int], p: float, bars: int = 17) -> Image.Image:
+    """Gradient ekvalayzer + suvdagidek aks etish. Davri — aynan bitta tsikl."""
+    w, h = size
+    layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    x0, y0, x1, y1 = box
+    step = (x1 - x0) / bars
+    bw = step * 0.56
+    full = y1 - y0
+
+    for i in range(bars):
+        k = 0.5 + 0.5 * math.sin(p * math.tau * 2 + i * 0.72)
+        k = k ** 1.3
+        bh = full * (0.16 + 0.84 * k)
+        x = x0 + i * step
+        col = _stop_color(i / bars * 0.55 + p)
+        col = _mix(col, (255, 255, 255), 0.45)
+        d.rounded_rectangle([x, y1 - bh, x + bw, y1], radius=bw / 2,
+                            fill=col + (int(170 + 85 * k),))
+        # aks etish
+        rh = bh * 0.34
+        d.rounded_rectangle([x, y1 + 4, x + bw, y1 + 4 + rh], radius=bw / 2,
+                            fill=col + (int(40 + 40 * k),))
+
+    glow = layer.filter(ImageFilter.GaussianBlur(w * 0.012))
+    return Image.alpha_composite(glow, layer)
+
+
+def sparkles(size: tuple[int, int], p: float) -> Image.Image:
+    """Yuqoriga suzuvchi mayda uchqunlar."""
+    w, h = size
+    layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    for sx, sy, speed, ph in SPARKS:
+        y = ((sy - p * speed * 0.55) % 1.0) * h
+        x = (sx + 0.02 * math.sin((p + ph) * math.tau)) * w
+        tw = 0.5 + 0.5 * math.sin((p * 3 + ph) * math.tau)
+        r = w * (0.0035 + 0.0045 * tw)
+        d.ellipse([x - r, y - r, x + r, y + r], fill=(255, 255, 255, int(70 + 130 * tw)))
+    return Image.alpha_composite(layer.filter(ImageFilter.GaussianBlur(w * 0.006)), layer)
+
+
+def vignette(size: tuple[int, int]) -> Image.Image:
+    """Chetlarni qoraytiruvchi yumshoq niqob — markaz yorqinroq ko'rinadi."""
+    w, h = size
+    mask = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(mask).ellipse([-w * 0.28, -h * 0.28, w * 1.28, h * 1.28], fill=255)
+    mask = mask.filter(ImageFilter.GaussianBlur(w * 0.16)).point(lambda v: 255 - v)
+    dark = Image.new("RGBA", (w, h), (4, 3, 12, 0))
+    dark.putalpha(mask.point(lambda v: int(v * 0.78)))
+    return dark
+
+
+def build_intro(width: int = 512, height: int = 512, frames: int = 48) -> list[Image.Image]:
+    """Zamonaviy kirish animatsiyasi kadrlari."""
     out: list[Image.Image] = []
-    f_title = font(int(height * 0.135), bold=True)
-    f_sub = font(int(height * 0.052), bold=False)
-    f_tag = font(int(height * 0.042), bold=False)
+
+    f_title = font(int(height * 0.130), bold=True)
+    f_sub = font(int(height * 0.044), bold=False)
+    f_badge = font(int(height * 0.034), bold=True)
+    f_emoji = emoji_font(int(height * 0.040))
+    f_emoji_sm = emoji_font(int(height * 0.034))
+
+    card_box = (int(width * 0.070), int(height * 0.075), int(width * 0.930), int(height * 0.925))
+    card_r = int(width * 0.090)
+    vign = vignette((width, height))
 
     for i in range(frames):
         p = i / frames
-        base = gradient((width, height), phase=p).convert("RGBA")
+        base = aurora((width, height), p)
 
-        haze = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-        hd = ImageDraw.Draw(haze)
-        cx = width * (0.5 + 0.22 * math.cos(p * math.tau))
-        cy = height * (0.35 + 0.15 * math.sin(p * math.tau))
-        hd.ellipse([cx - width * 0.4, cy - width * 0.4, cx + width * 0.4, cy + width * 0.4],
-                   fill=(255, 255, 255, 40))
-        base = Image.alpha_composite(base, haze.filter(ImageFilter.GaussianBlur(46)))
+        # 1) shisha karta
+        base = Image.alpha_composite(base, glass_card((width, height), card_box, card_r, p))
 
-        # belgi — nafas olayotgandek pulslaydi
-        scale = 1.0 + 0.055 * math.sin(p * math.tau)
-        m_size = int(height * 0.34 * scale)
-        mark = play_mark(m_size, phase=p)
-        mpos = (int(width / 2 - m_size / 2), int(height * 0.13 + (height * 0.34 - m_size) / 2))
-        add_glow(base, mark, mpos, radius=13, strength=0.7)
+        # 2) belgi — nur bilan
+        m_size = int(height * 0.32)
+        mark = hero_mark(m_size, p)
+        mpos = (int(width / 2 - m_size / 2), int(height * 0.125))
+        add_glow(base, mark, mpos, radius=int(width * 0.032), strength=0.60)
         base.alpha_composite(mark, mpos)
 
-        d = ImageDraw.Draw(base)
+        # 3) barcha matnlar — alohida shaffof qatlamda (to'g'ri aralashishi uchun)
+        ov = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+        od = ImageDraw.Draw(ov)
 
         title = "MediaGo"
-        tw = d.textlength(title, font=f_title)
-        ty = height * 0.55
-        d.text((width / 2 - tw / 2 + 2, ty + 3), title, font=f_title, fill=(8, 6, 24, 110))
-        d.text((width / 2 - tw / 2, ty), title, font=f_title, fill=(255, 255, 255, 255))
+        tw = od.textlength(title, font=f_title)
+        tx, ty = width / 2 - tw / 2, height * 0.462
+        od.text((tx + 2, ty + 4), title, font=f_title, fill=(6, 4, 20, 120))
+        od.text((tx, ty), title, font=f_title, fill=(255, 255, 255, 255))
 
-        # aylanma taglavha
-        tags = [
-            "Instagram · YouTube · TikTok",
-            "video · audio · rasm",
-            "⭕️ doira video · 🎭 nickname",
-            "🎧 musiqani topib beradi",
-        ]
-        idx = int(p * len(tags)) % len(tags)
-        local = (p * len(tags)) % 1.0
-        fade = min(1.0, math.sin(local * math.pi) * 1.8)
-        sub = tags[idx]
-        sw = d.textlength(sub, font=f_sub)
-        d.text((width / 2 - sw / 2, height * 0.685), sub, font=f_sub,
-               fill=(255, 255, 255, int(60 + 175 * fade)))
+        # aylanma taglavha — emoji + matn, pastdan suzib chiqadi va so'nadi
+        idx = int(p * len(INTRO_TAGS)) % len(INTRO_TAGS)
+        local = (p * len(INTRO_TAGS)) % 1.0
+        fade = max(0.0, min(1.0, math.sin(local * math.pi) * 2.2))
+        alpha = int(25 + 220 * fade)
+        icon, text = INTRO_TAGS[idx]
 
-        equalizer(d, (int(width * 0.18), int(height * 0.78), int(width * 0.82), int(height * 0.88)), p, bars=15)
+        gap = width * 0.018
+        icon_w = od.textlength(icon, font=f_emoji) if f_emoji else 0.0
+        text_w = od.textlength(text, font=f_sub)
+        total = text_w + (icon_w + gap if icon_w else 0)
+        sx = width / 2 - total / 2
+        sy = height * 0.652 + (1 - fade) * height * 0.018
+        if icon_w:
+            draw_emoji(od, (sx, sy + height * 0.002), icon, f_emoji, alpha)
+            sx += icon_w + gap
+        od.text((sx, sy), text, font=f_sub, fill=(255, 255, 255, alpha))
 
-        note = "✨ /start"
-        nw = d.textlength(note, font=f_tag)
-        d.text((width / 2 - nw / 2, height * 0.905), note, font=f_tag, fill=(255, 255, 255, 170))
+        # pastdagi «pill» tugma — sekin pulslaydi
+        note = "/start"
+        pulse = 0.5 + 0.5 * math.sin(p * math.tau)
+        spark_w = od.textlength("✨", font=f_emoji_sm) if f_emoji_sm else 0.0
+        note_w = od.textlength(note, font=f_badge)
+        inner = note_w + (spark_w + gap * 0.7 if spark_w else 0)
+        pad_x, pad_y = width * 0.050, height * 0.020
+        bx0, bx1 = width / 2 - inner / 2 - pad_x, width / 2 + inner / 2 + pad_x
+        by0 = height * 0.845
+        by1 = by0 + f_badge.size + pad_y * 1.5
+        od.rounded_rectangle(
+            [bx0, by0, bx1, by1], radius=(by1 - by0) / 2,
+            fill=(255, 255, 255, int(26 + 30 * pulse)),
+            outline=(255, 255, 255, int(120 + 90 * pulse)), width=2,
+        )
+        nx = width / 2 - inner / 2
+        ny = by0 + pad_y * 0.72
+        if spark_w:
+            draw_emoji(od, (nx, ny - height * 0.002), "✨", f_emoji_sm)
+            nx += spark_w + gap * 0.7
+        od.text((nx, ny), note, font=f_badge, fill=(255, 255, 255, 245))
+
+        base = Image.alpha_composite(base, ov)
+
+        # 4) sarlavha ustidan yuguruvchi yorug'lik (shine sweep)
+        text_mask = Image.new("L", (width, height), 0)
+        ImageDraw.Draw(text_mask).text((tx, ty), title, font=f_title, fill=255)
+        sweep = Image.new("RGBA", (width, height), (255, 255, 255, 0))
+        sweep.putalpha(
+            ImageChops.multiply(text_mask, _band((width, height), -0.25 + p * 1.5, 0.085))
+        )
+        base = Image.alpha_composite(base, sweep)
+        base = Image.alpha_composite(base, sweep.filter(ImageFilter.GaussianBlur(width * 0.016)))
+
+        # 5) ekvalayzer · uchqunlar · vinyetka
+        base = Image.alpha_composite(
+            base,
+            neon_equalizer(
+                (width, height),
+                (int(width * 0.215), int(height * 0.732), int(width * 0.785), int(height * 0.812)),
+                p,
+            ),
+        )
+        base = Image.alpha_composite(base, sparkles((width, height), p))
+        base = Image.alpha_composite(base, vign)
 
         out.append(base.convert("RGB"))
     return out
@@ -301,14 +573,21 @@ def main() -> int:
 
     frames = build_intro()
     gif_path = ASSETS / "intro.gif"
-    # umumiy palitra — o'lchamni sezilarli kichraytiradi va "miltillash"ni yo'qotadi
-    palette = frames[0].quantize(colors=96, method=Image.MEDIANCUT)
-    quantized = [f.quantize(colors=96, palette=palette, dither=Image.NONE) for f in frames]
+    # Umumiy palitra — «miltillash»ni yo'qotadi va o'lchamni kichraytiradi.
+    # Palitra bir nechta kadrdan yig'iladi: fon ranglari tsikl davomida o'zgaradi,
+    # bitta kadr esa ularning hammasini qamrab olmaydi.
+    sample = Image.new("RGB", (frames[0].width, frames[0].height * 4))
+    for k in range(4):
+        sample.paste(frames[k * len(frames) // 4], (0, frames[0].height * k))
+    palette = sample.quantize(colors=256, method=Image.MEDIANCUT)
+
+    gif_frames = [f.resize((384, 384), Image.LANCZOS) for f in frames]
+    quantized = [f.quantize(colors=256, palette=palette, dither=Image.NONE) for f in gif_frames]
     quantized[0].save(
         gif_path,
         save_all=True,
         append_images=quantized[1:],
-        duration=80,
+        duration=50,
         loop=0,
         optimize=True,
         disposal=2,
@@ -339,13 +618,18 @@ def build_mp4(frames: list[Image.Image]) -> Path | None:
     out = ASSETS / "intro.mp4"
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
-        for i, f in enumerate(frames):
-            f.save(tmp_path / f"f_{i:03d}.png")
+        # Tsikl 3 marta yoziladi — Telegram animatsiyani qaytarmasa ham
+        # ko'rish uchun yetarli davom etadi (48 kadr × 3 ≈ 7 soniya).
+        n = 0
+        for _ in range(3):
+            for f in frames:
+                f.save(tmp_path / f"f_{n:03d}.png")
+                n += 1
         cmd = [
             ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
-            "-framerate", "12.5",
+            "-framerate", "20",
             "-i", str(tmp_path / "f_%03d.png"),
-            "-c:v", "libx264", "-preset", "slow", "-crf", "23",
+            "-c:v", "libx264", "-preset", "slow", "-crf", "20",
             "-pix_fmt", "yuv420p", "-movflags", "+faststart",
             "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
             str(out),

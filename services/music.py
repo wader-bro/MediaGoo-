@@ -18,6 +18,8 @@ from yt_dlp import YoutubeDL
 
 ITUNES = "https://itunes.apple.com/search"
 DEEZER = "https://api.deezer.com/search"
+# Apple Music'ning mamlakat bo'yicha jonli chartlari (kalitsiz, ochiq)
+APPLE_RSS = "https://rss.applemarketingtools.com/api/v2/{cc}/music/most-played/{n}/songs.json"
 
 _TIMEOUT = aiohttp.ClientTimeout(total=20)
 
@@ -32,6 +34,8 @@ class Track:
     source: str = ""
     url: str = ""          # aniq manba (YouTube) — bo'lsa qayta qidirilmaydi
     views: int = 0         # saralash uchun (mashhurligi)
+    region: str = ""       # trend ro'yxatida — qaysi mamlakat/mintaqa
+    flag: str = ""         # o'sha mintaqa bayrog'i (ro'yxatda ko'rsatiladi)
 
     @property
     def query(self) -> str:
@@ -116,6 +120,12 @@ def _clean_yt_title(raw: str) -> str:
     s = _HASHTAG.sub(" ", s)
     s = _CYR_TAIL.sub("", s)
     s = re.sub(r"[\"“”«»]", "", s)
+    # «Kevotti | Кевотти | Yangi O'zbek Qo'shig'i» — vertikal chiziqdan keyingi
+    # qismlar deyarli har doim bezak: takroriy nom, tavsif, kanal shiori.
+    if "|" in s:
+        head = _clean(s.split("|", 1)[0])
+        if len(head) >= 5:
+            s = head
     s = re.sub(r"\s*[|\-–—]\s*$", "", s)
     return _clean(s)
 
@@ -406,115 +416,350 @@ async def search_all(query: str, limit: int = 48) -> SearchResult:
 # YouTube qidiruv filtrlari (`sp` — protobuf, base64).
 #   Saralash: 3 = ko'rishlar soni bo'yicha
 #   Filtr:    yuklangan sana (3 = shu hafta, 4 = shu oy, 5 = shu yil) + tur (video)
-_SP_BY_VIEWS = "CAMSAhAB"          # ko'rishlar bo'yicha, vaqt cheklovisiz  → TOP
-_SP_MONTH_BY_VIEWS = "CAMSBAgEEAE%3D"   # shu oy + ko'rishlar bo'yicha      → TREND
-_SP_YEAR_BY_VIEWS = "CAMSBAgFEAE%3D"    # shu yil + ko'rishlar bo'yicha     → zaxira
+_SP_BY_VIEWS = "CAMSAhAB"               # ko'rishlar bo'yicha, vaqt cheklovisiz → TOP
+_SP_WEEK_BY_VIEWS = "CAMSBAgDEAE%3D"    # shu hafta + ko'rishlar bo'yicha       → TREND
+_SP_MONTH_BY_VIEWS = "CAMSBAgEEAE%3D"   # shu oy + ko'rishlar bo'yicha          → zaxira
 
-# Trend ro'yxatida havaskor yuklamalarni kesish chegarasi
-_TREND_MIN_VIEWS = 150_000
+# Trend ro'yxatida havaskor yuklamalarni kesish chegarasi.
+# Shu hafta chiqqan qo'shiq uchun 60 ming ko'rish — allaqachon "trend" belgisi.
+_TREND_MIN_VIEWS = 60_000
 
-# Ro'yxatlarga tushmasligi kerak bo'lgan kontent: to'plamlar, karaoke, AI-kaverlar
+# Ro'yxatlarga tushmasligi kerak bo'lgan kontent: to'plamlar, karaoke, AI-kaverlar,
+# shuningdek musiqa bo'lmagan mashhur videolar (treyler, reaksiya, podkast…).
 _CHART_NOISE = re.compile(
     r"\b(ai\s*[-_]?\s*cover|ai\s*mus|fanmade|karaoke|minus|instrumental|"
     r"to'?plam\w*|hitlar\w*|termasi|popurri|попурри|сборник|assorti|"
-    r"mix|playlist|nonstop|non-stop|best\s*of|top\s*\d+)\b",
+    r"mix|playlist|nonstop|non-stop|best\s*of|top\s*\d+|"
+    r"trailer|treyler|трейлер|teaser|tizer|тизер|"
+    r"reaction|reacts?|reaksiya|реакция|"
+    r"podcast|podkast|подкаст|interview|интервью|intervyu|"
+    r"vlog|влог|obzor|обзор|review|tutorial|dars|урок|"
+    r"asmr|shorts|compilation|попурри|full\s*album|audio\s*book|"
+    r"epizod|episode|serial|сериал|film|фильм|kino)\b",
     re.IGNORECASE,
 )
 
-# Foydalanuvchi tiliga qarab mintaqaviy ro'yxat
-CHART_QUERIES: dict[str, dict[str, list[str]]] = {
+# ── Mintaqalar: trend ro'yxati butun dunyo bo'ylab yig'iladi ────────
+#
+# Ikki manba birlashtiriladi:
+#   • `cc`  — Apple Music'ning o'sha davlatdagi jonli charti (haqiqiy hozirgi top).
+#   • `new` — YouTube'da o'sha til/mintaqadagi shu hafta chiqqan klip-premyeralar.
+# Apple chartida mahalliy o'zbek musiqasi yo'q, YouTube esa uni yaxshi ko'rsatadi —
+# shuning uchun ikkalasi ham kerak.
+REGIONS: dict[str, dict[str, object]] = {
     "uz": {
+        "flag": "🇺🇿",
+        "cc": "uz",
+        "new": [
+            "o'zbek yangi qo'shiqlar premyera",
+            "o'zbek trend qo'shiq yangi klip",
+            "uzbek rap yangi trek",
+        ],
         "top": [
             "eng mashhur o'zbek qo'shiqlari",
             "o'zbek xit qo'shiqlar",
             "o'zbek estrada xit klip",
         ],
-        "new": [
-            "o'zbek yangi qo'shiqlar",
-            "o'zbek premyera klip",
-            "o'zbek trend qo'shiq",
-        ],
     },
     "ru": {
+        "flag": "🇷🇺",
+        "cc": "ru",
+        "new": [
+            "новые песни премьера клип",
+            "новинки музыки тренд",
+            "русский рэп новый трек",
+        ],
         "top": [
             "самые популярные песни",
             "русские хиты все времена",
             "лучшие песни хиты",
         ],
-        "new": [
-            "новые песни премьера",
-            "новинки музыки хит",
-            "тренды музыка новое",
-        ],
     },
     "en": {
+        "flag": "🇬🇧",
+        "cc": "us",
+        "new": [
+            "new songs official music video",
+            "trending music new release",
+            "new hip hop songs this week",
+        ],
         "top": [
             "most popular songs all time",
             "best hit songs playlist",
             "top music hits",
         ],
-        "new": [
-            "new songs official video",
-            "trending music new release",
-            "new music this month",
-        ],
+    },
+    "tr": {
+        "flag": "🇹🇷",
+        "cc": "tr",
+        "new": ["türkçe yeni şarkı klip"],
+        "top": ["en çok dinlenen türkçe şarkılar"],
+    },
+    "kz": {
+        "flag": "🇰🇿",
+        "cc": "kz",
+        "new": ["қазақша жаңа әндер клип"],
+        "top": ["қазақша хит әндер"],
+    },
+    "kr": {
+        "flag": "🇰🇷",
+        "cc": "kr",
+        "new": ["kpop new release official mv"],
+        "top": ["kpop best songs all time"],
+    },
+    "es": {
+        "flag": "🇪🇸",
+        "cc": "es",
+        "new": ["música nueva estreno video oficial"],
+        "top": ["canciones mas populares de todos los tiempos"],
+    },
+    "in": {
+        "flag": "🇮🇳",
+        "cc": "in",
+        "new": ["new hindi song official video"],
+        "top": ["best hindi songs all time"],
+    },
+    "ar": {
+        "flag": "🇸🇦",
+        "cc": "sa",
+        "new": ["اغاني جديدة كليب"],
+        "top": ["اشهر الاغاني العربية"],
+    },
+    "az": {
+        "flag": "🇦🇿",
+        "cc": "az",
+        "new": ["yeni azeri mahnilar klip"],
+        "top": ["en meshur azeri mahnilar"],
+    },
+    "de": {
+        "flag": "🇩🇪",
+        "cc": "de",
+        "new": ["neue deutsche lieder musikvideo"],
+        "top": ["beste deutsche songs"],
+    },
+    "br": {
+        "flag": "🇧🇷",
+        "cc": "br",
+        "new": ["música nova clipe oficial brasil"],
+        "top": ["melhores músicas brasileiras"],
     },
 }
+
+# Trend ro'yxatida asosiy o'rinni egallaydigan mintaqalar (qolganlari to'ldiruvchi)
+_CORE_REGIONS = ("uz", "ru", "en")
+
+# YouTube klip-premyeralari qo'shimcha qiymat beradigan mintaqalar.
+# Qolganlari uchun Apple charti yetarli — bu qidiruvni ancha tezlashtiradi.
+_YT_TREND_REGIONS = ("uz", "ru", "kz", "az")
+
+# Ro'yxatlar sekin yig'iladi (o'nlab YouTube so'rovi) — yarim soat keshda turadi.
+_CHART_TTL = 30 * 60
+_chart_cache: dict[tuple[str, str], tuple[float, SearchResult]] = {}
+_chart_locks: dict[tuple[str, str], asyncio.Lock] = {}
+
+
+def _region_of(lang: str) -> str:
+    return lang if lang in REGIONS else "uz"
+
+
+def _queries(region: str, kind: str) -> list[str]:
+    table = REGIONS[region]
+    return list(table.get(kind) or table["top"])  # type: ignore[arg-type]
+
+
+async def _fetch(region: str, query: str, per: int, sp: str | None) -> tuple[str, list[Track]]:
+    """Bitta so'rov: mintaqa belgisi bilan birga qaytaradi."""
+    with contextlib.suppress(Exception):
+        tracks = await _youtube(query, per, sp)
+        flag = str(REGIONS[region]["flag"])
+        for tr in tracks:
+            tr.region, tr.flag = region, flag
+        return region, [tr for tr in tracks if not _CHART_NOISE.search(f"{tr.title} {tr.artist}")]
+    return region, []
+
+
+def _interleave(by_region: dict[str, list[Track]], order: list[str], weights: dict[str, int]) -> list[Track]:
+    """Mintaqalarni navbat bilan aralashtiradi — hech biri ro'yxatni egallab olmaydi."""
+    idx = {r: 0 for r in order}
+    pool: list[Track] = []
+    while True:
+        moved = False
+        for r in order:
+            items = by_region.get(r) or []
+            for _ in range(weights.get(r, 1)):
+                if idx[r] < len(items):
+                    pool.append(items[idx[r]])
+                    idx[r] += 1
+                    moved = True
+        if not moved:
+            return pool
+
+
+async def _apple_chart(session: aiohttp.ClientSession, region: str, limit: int = 25) -> tuple[str, list[Track]]:
+    """Apple Music'ning shu davlatdagi hozirgi «eng ko'p tinglanadigan» charti."""
+    cc = str(REGIONS[region].get("cc") or "")
+    if not cc:
+        return region, []
+    flag = str(REGIONS[region]["flag"])
+    out: list[Track] = []
+    with contextlib.suppress(Exception):
+        async with session.get(APPLE_RSS.format(cc=cc, n=limit)) as r:
+            if r.status != 200:
+                return region, []
+            data = await r.json(content_type=None)
+        for it in ((data.get("feed") or {}).get("results") or []):
+            title = _clean(it.get("name"))
+            if not title:
+                continue
+            out.append(
+                Track(
+                    title=title,
+                    artist=_clean(it.get("artistName")),
+                    artwork=(it.get("artworkUrl100") or "").replace("100x100", "400x400"),
+                    source="Apple Music",
+                    region=region,
+                    flag=flag,
+                )
+            )
+    return region, [tr for tr in out if not _CHART_NOISE.search(f"{tr.title} {tr.artist}")]
+
+
+async def _youtube_trend(order: list[str], local: str, per: int) -> dict[str, list[Track]]:
+    """YouTube: shu hafta chiqqan va eng ko'p ko'rilayotgan klip-premyeralar."""
+    jobs: list[tuple[str, str]] = []
+    for region in order:
+        if region != local and region not in _YT_TREND_REGIONS:
+            continue
+        take = 3 if region == local else 1
+        jobs += [(region, q) for q in _queries(region, "new")[:take]]
+    if not jobs:
+        return {}
+
+    async def gather(sp: str | None) -> list[tuple[str, list[Track]]]:
+        return list(await asyncio.gather(*(_fetch(r, q, per, sp) for r, q in jobs)))
+
+    rows = await gather(_SP_WEEK_BY_VIEWS)
+    # Shu hafta kam natija bergan bo'lsa — oxirgi oy bilan to'ldiramiz
+    if sum(len(t) for _, t in rows) < len(jobs) * 6:
+        rows += await gather(_SP_MONTH_BY_VIEWS)
+    if not any(t for _, t in rows):
+        rows = await gather(None)
+
+    by_region: dict[str, list[Track]] = {}
+    for region, tracks in rows:
+        by_region.setdefault(region, []).extend(tracks)
+
+    for region, tracks in by_region.items():
+        tracks = _dedupe(tracks, len(tracks))
+        # Havaskor yuklamalar kesiladi: chegara natijaga qarab yumshaydi,
+        # lekin butunlay olib tashlanmaydi — trendda bir necha ming ko'rishli
+        # tasodifiy yuklama turmasligi kerak (chart bo'shligini Apple to'ldiradi).
+        floors = (_TREND_MIN_VIEWS, _TREND_MIN_VIEWS // 4, _TREND_MIN_VIEWS // 12)
+        for floor in floors:
+            strong = [tr for tr in tracks if tr.views >= floor]
+            if len(strong) >= 6 or floor == floors[-1]:
+                tracks = strong
+                break
+        tracks.sort(key=lambda t: t.views, reverse=True)
+        by_region[region] = tracks
+    return by_region
+
+
+def _zip_sources(first: list[Track], second: list[Track]) -> list[Track]:
+    """Mintaqa ichida ikki manba (chart va YouTube) navbat bilan qo'yiladi."""
+    out: list[Track] = []
+    for a, b in zip(first, second):
+        out += [a, b]
+    n = min(len(first), len(second))
+    return out + first[n:] + second[n:]
+
+
+async def _world_trend(local: str, limit: int) -> list[Track]:
+    """Hozirgi trend: foydalanuvchi mintaqasi + butun dunyo yangiliklari.
+
+    Har bir davlat uchun Apple Music'ning jonli charti va o'sha tildagi
+    YouTube premyeralari olinadi; ro'yxat navbat bilan aralashtiriladi —
+    shuning uchun o'zbek, rus, ingliz va boshqa davlatlarning yangi
+    qo'shiqlari bitta ro'yxatda birga chiqadi.
+    """
+    order = [local] + [r for r in REGIONS if r != local]
+    per = max(14, limit // 3)
+
+    async def apple_all() -> dict[str, list[Track]]:
+        async with aiohttp.ClientSession(timeout=_TIMEOUT) as session:
+            rows = await asyncio.gather(*(_apple_chart(session, r) for r in order))
+        return {region: tracks for region, tracks in rows if tracks}
+
+    apple, youtube = await asyncio.gather(apple_all(), _youtube_trend(order, local, per))
+
+    by_region: dict[str, list[Track]] = {}
+    for region in order:
+        a, y = apple.get(region) or [], youtube.get(region) or []
+        # O'z mintaqasida YouTube premyeralari birinchi: Apple charti mahalliy
+        # (masalan o'zbekcha) musiqani deyarli ko'rsatmaydi, YouTube esa ko'rsatadi.
+        merged = _zip_sources(y, a) if region == local else _zip_sources(a, y)
+        if merged:
+            by_region[region] = merged
+
+    order = [r for r in order if by_region.get(r)]
+    weights = {r: (3 if r == local else (2 if r in _CORE_REGIONS else 1)) for r in order}
+    return _interleave(by_region, order, weights)
+
+
+async def _regional_top(local: str, limit: int) -> list[Track]:
+    """Barcha davrlarning xitlari — foydalanuvchi mintaqasi repertuari bo'yicha."""
+    queries = _queries(local, "top")
+    per = limit // max(1, len(queries)) + 8
+
+    rows = await asyncio.gather(*(_fetch(local, q, per, _SP_BY_VIEWS) for q in queries))
+    batches = [tracks for _, tracks in rows if tracks]
+    if not batches:
+        rows = await asyncio.gather(*(_fetch(local, q, per, None) for q in queries))
+        batches = [tracks for _, tracks in rows if tracks]
+    if not batches:
+        return []
+
+    # YouTube har bir so'rov ichida ko'rishlar bo'yicha saralab beradi — biz esa
+    # so'rovlarni navbat bilan aralashtiramiz, shunda repertuar rang-barang bo'ladi.
+    pool: list[Track] = []
+    for row in range(max(len(b) for b in batches)):
+        for batch in batches:
+            if row < len(batch):
+                pool.append(batch[row])
+    return pool
 
 
 async def charts(kind: str, lang: str = "uz", limit: int = 50) -> SearchResult:
     """Tayyor ro'yxat: `kind="top"` — doimiy mashhurlar, `kind="new"` — hozirgi trend.
 
-    Foydalanuvchi tiliga qarab mintaqaviy repertuar tanlanadi
-    (o'zbekcha → O'zbekiston sanatkorlari va repperlari).
+    • **top** — foydalanuvchi mintaqasining barcha davrlardagi xitlari.
+    • **new** — shu haftaning eng ko'p ko'rilayotgan yangi qo'shiqlari:
+      o'zbek, rus, ingliz va boshqa davlatlar (turk, qozoq, koreys, ispan,
+      hind, arab, ozarbayjon) navbat bilan aralashtirib beriladi.
+
+    Natija yarim soat keshlanadi — takroriy bosishda darhol ochiladi.
     """
-    table = CHART_QUERIES.get(lang) or CHART_QUERIES["uz"]
-    queries = table.get(kind) or table["top"]
-    # trend uchun — shu oyda chiqqan va ko'p ko'rilgan; top uchun — umuman ko'p ko'rilgan
-    sp = _SP_MONTH_BY_VIEWS if kind == "new" else _SP_BY_VIEWS
-    per_query = limit // len(queries) + 8
+    local = _region_of(lang)
+    key = (kind, local)
 
-    async def fetch(q: str, use_sp: str | None) -> list[Track]:
-        with contextlib.suppress(Exception):
-            return await _youtube(q, per_query, use_sp)
-        return []
+    cached = _chart_cache.get(key)
+    if cached and (asyncio.get_running_loop().time() - cached[0]) < _CHART_TTL:
+        return cached[1]
 
-    batches = [b for b in await asyncio.gather(*(fetch(q, sp) for q in queries)) if b]
+    lock = _chart_locks.setdefault(key, asyncio.Lock())
+    async with lock:
+        # Kutib turgan ikkinchi so'rov — endi keshdan oladi
+        cached = _chart_cache.get(key)
+        now = asyncio.get_running_loop().time()
+        if cached and (now - cached[0]) < _CHART_TTL:
+            return cached[1]
 
-    # trend uchun shu oy natijalarini shu yil bilan ham to'ldiramiz
-    if kind == "new":
-        batches += [b for b in await asyncio.gather(*(fetch(q, _SP_YEAR_BY_VIEWS) for q in queries)) if b]
-
-    # filtr umuman ishlamasa — oddiy qidiruvga qaytamiz
-    if not batches:
-        batches = [b for b in await asyncio.gather(*(fetch(q, None) for q in queries)) if b]
-    if not batches:
-        return SearchResult(query=kind, artist="", tracks=[], main_count=0, title=kind)
-
-    batches = [[tr for tr in b if not _CHART_NOISE.search(f"{tr.title} {tr.artist}")] for b in batches]
-    batches = [b for b in batches if b]
-    if not batches:
-        return SearchResult(query=kind, artist="", tracks=[], main_count=0, title=kind)
-
-    if kind == "new":
-        # Barcha nomzodlar allaqachon "yangi" (sana filtri) — endi eng ko'p
-        # ko'rilganlari yuqoriga chiqadi. Kichik havaskor yuklamalar kesiladi.
-        pool = [tr for batch in batches for tr in batch]
-        strong = [tr for tr in pool if tr.views >= _TREND_MIN_VIEWS]
-        pool = strong if len(strong) >= 12 else pool
-        pool.sort(key=lambda t: t.views, reverse=True)
-    else:
-        # YouTube har bir so'rov ichida allaqachon ko'rishlar bo'yicha saralab beradi,
-        # shuning uchun umumiy qayta saralash o'rniga so'rovlarni navbat bilan aralashtiramiz —
-        # shunda mintaqaviy repertuar saqlanadi va begona xitlar ro'yxatni egallab olmaydi.
-        pool = []
-        for row in range(max(len(b) for b in batches)):
-            for batch in batches:
-                if row < len(batch):
-                    pool.append(batch[row])
-
-    tracks = _dedupe(pool, limit)
-    return SearchResult(query=kind, artist="", tracks=tracks, main_count=0, title=kind)
+        pool = await (_world_trend(local, limit) if kind == "new" else _regional_top(local, limit))
+        tracks = _dedupe(pool, limit)
+        result = SearchResult(query=kind, artist="", tracks=tracks, main_count=0, title=kind)
+        if tracks:
+            _chart_cache[key] = (now, result)
+        return result
 
 
 # ──────────────────────── Shazam orqali aniqlash ────────────────────

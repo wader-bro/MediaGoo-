@@ -152,8 +152,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "🎬 <b>Video</b> — videodagi fon musiqasini aniqlayman\n"
             "🖼 <b>Rasm</b> — skrinshotdagi yozuvni o'qiyman\n\n"
             "🔥 <b>Top mashhur</b> — barcha davrlarning eng zo'r xitlari\n"
-            "📈 <b>Trend yangi</b> — hozir eng ko'p tinglanayotgan yangiliklar\n\n"
-            "🇺🇿 <i>O'zbek sanatkorlari va repperlari ham topiladi.</i>\n\n"
+            "📈 <b>Trend yangi</b> — shu haftaning dunyo trendlari\n\n"
+            "🌍 <i>Trendda 🇺🇿 o'zbek, 🇷🇺 rus, 🇬🇧 ingliz va boshqa davlatlarning "
+            "eng yangi qo'shiqlari birga chiqadi.</i>\n\n"
             "👇 Usulni tanlang:"
         ),
         "mu_btn_text": "✍️ Nomi / ijrochisi",
@@ -188,9 +189,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "mu_btn_top": "🔥 Top mashhur",
         "mu_btn_trend": "📈 Trend yangi",
         "mu_chart_top": "Eng mashhur qo'shiqlar",
-        "mu_chart_new": "Hozirgi trend qo'shiqlar",
+        "mu_chart_new": "Dunyo trendi — yangi qo'shiqlar",
         "mu_chart_top_sub": "Barcha davrlarning eng ko'p tinglangan xitlari",
-        "mu_chart_new_sub": "So'nggi vaqtda eng ko'p ko'rilayotgan yangi qo'shiqlar",
+        "mu_chart_new_sub": "Shu hafta chiqqan va eng ko'p ko'rilayotgan qo'shiqlar — 🇺🇿 🇷🇺 🇬🇧 va boshqa davlatlar",
         "mu_list_chart": (
             "{icon} <b>{title}</b>\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
@@ -199,6 +200,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "Yuklab olish uchun tanlang 👇"
         ),
         "mu_chart_loading": "🔥 Ro'yxat tayyorlanmoqda…",
+        "mu_chart_loading_new": "🌍 Dunyo bo'ylab trendlar yig'ilmoqda…",
         "mu_recognized": (
             "🎯 <b>Aniqlandi!</b>\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
@@ -528,8 +530,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "🎬 <b>Видео</b> — распознаю фоновую музыку\n"
             "🖼 <b>Картинка</b> — прочитаю текст со скриншота\n\n"
             "🔥 <b>Топ популярных</b> — лучшие хиты всех времён\n"
-            "📈 <b>В тренде</b> — что слушают прямо сейчас\n\n"
-            "🇺🇿 <i>Узбекские исполнители и рэперы тоже находятся.</i>\n\n"
+            "📈 <b>В тренде</b> — мировые тренды этой недели\n\n"
+            "🌍 <i>В тренде вместе идут самые свежие песни 🇺🇿 узбекских, "
+            "🇷🇺 русских, 🇬🇧 английских и других исполнителей.</i>\n\n"
             "👇 Выберите способ:"
         ),
         "mu_btn_text": "✍️ Название / исполнитель",
@@ -564,9 +567,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "mu_btn_top": "🔥 Топ популярных",
         "mu_btn_trend": "📈 В тренде",
         "mu_chart_top": "Самые популярные песни",
-        "mu_chart_new": "Сейчас в тренде",
+        "mu_chart_new": "Мировой тренд — новые песни",
         "mu_chart_top_sub": "Хиты всех времён с наибольшим числом прослушиваний",
-        "mu_chart_new_sub": "Новые песни, которые смотрят прямо сейчас",
+        "mu_chart_new_sub": "Вышли на этой неделе и набирают больше всего просмотров — 🇺🇿 🇷🇺 🇬🇧 и другие страны",
         "mu_list_chart": (
             "{icon} <b>{title}</b>\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
@@ -575,6 +578,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "Выберите для скачивания 👇"
         ),
         "mu_chart_loading": "🔥 Готовлю подборку…",
+        "mu_chart_loading_new": "🌍 Собираю тренды со всего мира…",
         "mu_recognized": (
             "🎯 <b>Распознано!</b>\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
@@ -894,8 +898,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "🎬 <b>Video</b> — I'll detect the background music\n"
             "🖼 <b>Image</b> — I'll read text from a screenshot\n\n"
             "🔥 <b>Top popular</b> — the greatest hits of all time\n"
-            "📈 <b>Trending new</b> — what everyone is playing right now\n\n"
-            "🇺🇿 <i>Uzbek singers and rappers are covered too.</i>\n\n"
+            "📈 <b>Trending new</b> — this week's worldwide trends\n\n"
+            "🌍 <i>The trend list mixes the freshest 🇺🇿 Uzbek, 🇷🇺 Russian, "
+            "🇬🇧 English and other countries' releases.</i>\n\n"
             "👇 Pick a method:"
         ),
         "mu_btn_text": "✍️ Title / artist",
@@ -930,9 +935,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "mu_btn_top": "🔥 Top popular",
         "mu_btn_trend": "📈 Trending new",
         "mu_chart_top": "Most popular songs",
-        "mu_chart_new": "Trending right now",
+        "mu_chart_new": "Worldwide trending — new songs",
         "mu_chart_top_sub": "All-time hits with the most plays",
-        "mu_chart_new_sub": "New songs everyone is watching right now",
+        "mu_chart_new_sub": "Released this week and racking up the most views — 🇺🇿 🇷🇺 🇬🇧 and other countries",
         "mu_list_chart": (
             "{icon} <b>{title}</b>\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
@@ -941,6 +946,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "Pick one to download 👇"
         ),
         "mu_chart_loading": "🔥 Building the chart…",
+        "mu_chart_loading_new": "🌍 Collecting trends from around the world…",
         "mu_recognized": (
             "🎯 <b>Recognised!</b>\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
