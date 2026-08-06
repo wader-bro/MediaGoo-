@@ -14,6 +14,10 @@ aiohttp>=3.9
 # Config
 python-dotenv>=1.0
 
+# Vaqt mintaqasi bazasi — statistikadagi «bugun» chegarasi uchun.
+# Linuxda odatda tizimda bor, Windows va yengil Docker tasvirlarida yo'q.
+tzdata>=2024.1
+
 # Music recognition (Shazam)  — optional but recommended
 shazamio>=0.7.0
 

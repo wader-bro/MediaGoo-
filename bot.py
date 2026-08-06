@@ -13,8 +13,11 @@ Ishga tushirish:
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import sys
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
 
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
@@ -24,7 +27,9 @@ from aiogram.enums import ParseMode
 from aiogram.exceptions import (
     TelegramBadRequest,
     TelegramForbiddenError,
+    TelegramNetworkError,
     TelegramNotFound,
+    TelegramRetryAfter,
 )
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import BotCommand, BotCommandScopeAllPrivateChats, ErrorEvent
@@ -37,6 +42,7 @@ from core.middleware import (
     BanMiddleware,
     ForceSubMiddleware,
     LanguageMiddleware,
+    RetryAfterMiddleware,
     ThrottleMiddleware,
 )
 from database import init_db, shutdown_db
@@ -44,10 +50,24 @@ from database import repo
 from handlers import setup_routers
 from services import downloader, videotools
 
+_LOG_DIR = Path(__file__).parent / "logs"
+_LOG_DIR.mkdir(exist_ok=True)
+
+# Sana ham yoziladi — log bir necha kunga cho'zilganda vaqtni aniqlash uchun.
+# Fayl handleri konsoldan mustaqil: bot qanday ishga tushirilsa ham log saqlanadi.
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s │ %(levelname)-7s │ %(name)s │ %(message)s",
-    datefmt="%H:%M:%S",
+    datefmt="%Y-%m-%d %H:%M:%S",
+    handlers=[
+        logging.StreamHandler(),
+        RotatingFileHandler(
+            _LOG_DIR / "bot.log",
+            maxBytes=5 * 1024 * 1024,
+            backupCount=3,
+            encoding="utf-8",
+        ),
+    ],
 )
 log = logging.getLogger("mediago")
 
@@ -106,6 +126,12 @@ async def on_error(event: ErrorEvent) -> bool:
         log.info("Telegram rad etdi (kutilgan): %s", str(exc)[:160])
         return True
 
+    # Oqim cheklovi — RetryAfterMiddleware qayta urinib ko'rgan, lekin kutish
+    # juda uzoq bo'lgan. Bu nosozlik emas, traceback kerak emas.
+    if isinstance(exc, TelegramRetryAfter):
+        log.warning("Oqim cheklovi o'tmadi (%s s): %s", exc.retry_after, str(exc)[:160])
+        return True
+
     # Xabar o'zgarmagan, eskirgan tugma va shunga o'xshash ahamiyatsiz holatlar
     if isinstance(exc, TelegramBadRequest):
         text = str(exc).lower()
@@ -146,6 +172,12 @@ async def main() -> None:
     db_ok = await init_db()
     repo.set_ready(db_ok)
     if db_ok:
+        # Admin bazasi botdan keyinroq qo'shilgan — undan oldingi foydalanuvchilar
+        # faqat eski bazada qolgan va statistikada sanalmasdi. Bir marta ko'chiramiz.
+        moved = await repo.import_legacy_users()
+        if moved:
+            log.info("Eski bazadan %s ta foydalanuvchi statistikaga qo'shildi", moved)
+
         log.info(
             "Admin panel tayyor · adminlar: %s · baza: %s",
             len(ADMIN_IDS) or "yo'q",
@@ -168,6 +200,9 @@ async def main() -> None:
         session=session,
         default=DefaultBotProperties(parse_mode=ParseMode.HTML, link_preview_is_disabled=True),
     )
+    # Har qanday API chaqiruvi oqim cheklovida avtomatik takrorlanadi
+    bot.session.middleware(RetryAfterMiddleware())
+
     dp = Dispatcher(storage=MemoryStorage())
 
     # Tartib muhim: til → oqim cheklovi → bloklash → majburiy obuna
@@ -182,18 +217,33 @@ async def main() -> None:
 
     dp.errors.register(on_error)
 
-    me = await bot.me()
-    # «Guruhga qo'shish» tugmasi uchun username klaviaturalarga kerak bo'ladi
-    botinfo.set_username(me.username)
-    log.info("MediaGo ishga tushdi → @%s (id: %s)", me.username, me.id)
-
-    await set_commands(bot)
-    asyncio.create_task(janitor())
-
-    await bot.delete_webhook(drop_pending_updates=True)
+    # Bu yerdan keyingi har qanday xatoda ham sessiya va baza yopilishi shart,
+    # aks holda «Unclosed client session» ogohlantirishi bilan tugaydi.
+    janitor_task: asyncio.Task | None = None
     try:
+        try:
+            me = await bot.me()
+        except TelegramNetworkError as e:
+            log.error(
+                "Telegram API ga ulanib bo'lmadi — internet yoki VPN ni tekshiring: %s",
+                str(e)[:200],
+            )
+            return
+
+        # «Guruhga qo'shish» tugmasi uchun username klaviaturalarga kerak bo'ladi
+        botinfo.set_username(me.username)
+        log.info("MediaGo ishga tushdi → @%s (id: %s)", me.username, me.id)
+
+        await set_commands(bot)
+        janitor_task = asyncio.create_task(janitor())
+
+        await bot.delete_webhook(drop_pending_updates=True)
         await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
     finally:
+        if janitor_task is not None:
+            janitor_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await janitor_task
         await shutdown_db()
         await bot.session.close()
 

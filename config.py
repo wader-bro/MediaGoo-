@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import os
+from datetime import datetime, timedelta, timezone, tzinfo
+from functools import lru_cache
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -45,6 +47,45 @@ def is_admin(user_id: int | None) -> bool:
     return bool(user_id) and user_id in ADMIN_IDS
 
 DEFAULT_LANG: str = (os.getenv("DEFAULT_LANG") or "uz").strip().lower()
+
+# ── Vaqt mintaqasi ──
+# Statistikadagi «bugun» aynan shu mintaqaning yarim tunidan boshlanadi.
+# Server Londonda turgani uchun kun O'zbekistondan 5 soat kech boshlanmasin —
+# baza esa har doim UTC da saqlanadi, faqat chegaralar shu yerda hisoblanadi.
+TIMEZONE: str = (os.getenv("TIMEZONE") or "Asia/Tashkent").strip()
+
+# `zoneinfo` bazasi bo'lmagan tizimlarda (odatda Windows, `tzdata` o'rnatilmasa)
+# ham statistika ishlashi kerak — shuning uchun qat'iy zaxira siljish.
+_FALLBACK_TZ = timezone(timedelta(hours=5), "UTC+5")
+
+
+@lru_cache(maxsize=1)
+def local_tz() -> tzinfo:
+    """Amaldagi vaqt mintaqasi. Topilmasa — UTC+5 zaxirasi."""
+    try:
+        from zoneinfo import ZoneInfo
+
+        return ZoneInfo(TIMEZONE)
+    except Exception:
+        return _FALLBACK_TZ
+
+
+def now_local() -> datetime:
+    """Mahalliy vaqt (mintaqa bilan)."""
+    return datetime.now(local_tz())
+
+
+def to_local(value: datetime | None) -> datetime | None:
+    """Bazadan kelgan vaqtni mahalliy mintaqaga o'giradi.
+
+    SQLite mintaqani saqlamaydi va «yalang'och» (naive) vaqt qaytaradi —
+    unday holatda vaqt UTC deb qabul qilinadi (biz shunday yozamiz).
+    """
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(local_tz())
 
 # Bot FAYL YUBORISHDA: Bot API chegarasi 50 MB (48 — xavfsiz zaxira bilan).
 # Lokal Bot API server bilan 2000 MB gacha ko'tariladi.

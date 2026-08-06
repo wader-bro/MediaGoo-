@@ -3,15 +3,50 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 import time
 from typing import Any, Awaitable, Callable
 
 from aiogram import BaseMiddleware
+from aiogram.client.session.middlewares.base import BaseRequestMiddleware
+from aiogram.exceptions import TelegramRetryAfter
 from aiogram.types import CallbackQuery, Message, TelegramObject, User
 
 from config import ADMIN_IDS, DEFAULT_LANG, RATE_LIMIT_SEC
 from core import storage
 from core.i18n import LANGUAGES, t
+
+log = logging.getLogger("mediago.middleware")
+
+
+class RetryAfterMiddleware(BaseRequestMiddleware):
+    """Telegram oqim cheklovida (`Flood control exceeded`) so'rovni takrorlaydi.
+
+    Busiz bitta cheklov tayyor bo'lgan videoni butunlay yo'qotadi: yuborish
+    xato beradi, xato haqidagi xabar ham xato beradi va foydalanuvchi umuman
+    javob olmaydi. Bu — sessiya darajasidagi middleware, shuning uchun barcha
+    API chaqiruvlarini birdek himoya qiladi.
+    """
+
+    def __init__(self, retries: int = 3, max_wait: float = 60.0) -> None:
+        self.retries = retries
+        self.max_wait = max_wait
+
+    async def __call__(self, make_request, bot, method):
+        attempt = 0
+        while True:
+            try:
+                return await make_request(bot, method)
+            except TelegramRetryAfter as e:
+                # Juda uzoq kutish — foydalanuvchini muzlatib qo'ymaymiz, xatoni qaytaramiz
+                if attempt >= self.retries or e.retry_after > self.max_wait:
+                    raise
+                attempt += 1
+                log.warning(
+                    "Oqim cheklovi (%s): %s s kutamiz, urinish %s/%s",
+                    type(method).__name__, e.retry_after, attempt, self.retries,
+                )
+                await asyncio.sleep(e.retry_after + 0.5)
 
 
 class LanguageMiddleware(BaseMiddleware):

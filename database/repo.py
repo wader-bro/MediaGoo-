@@ -5,14 +5,18 @@ faqat admin imkoniyatlari vaqtincha mavjud bo'lmaydi.
 """
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
+import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any, Sequence
 
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from config import DB_PATH, local_tz
 from database.base import session_scope
 from database.models import (
     Ad,
@@ -64,21 +68,31 @@ async def upsert_user(
     full_name: str | None = None,
     lang: str | None = None,
 ) -> User | None:
-    async with session_scope() as s:
-        user = await s.get(User, user_id)
-        if user is None:
-            user = User(id=user_id, username=username, full_name=full_name, lang=lang)
-            s.add(user)
-        else:
-            if username is not None:
-                user.username = username
-            if full_name is not None:
-                user.full_name = full_name
-            if lang:
-                user.lang = lang
-            user.last_seen = utcnow()
-        await s.flush()
-        return user
+    # Foydalanuvchi bir vaqtda bir nechta xabar yuborsa, har biri fon vazifasi
+    # sifatida shu yerga keladi: ikkalasi ham `get` da None ko'radi va ikkalasi
+    # ham INSERT qiladi → UNIQUE xatosi. Birinchi urinish yutqazsa, ikkinchisida
+    # satr allaqachon mavjud bo'ladi va oddiy yangilanishga aylanadi.
+    for attempt in range(2):
+        try:
+            async with session_scope() as s:
+                user = await s.get(User, user_id)
+                if user is None:
+                    user = User(id=user_id, username=username, full_name=full_name, lang=lang)
+                    s.add(user)
+                else:
+                    if username is not None:
+                        user.username = username
+                    if full_name is not None:
+                        user.full_name = full_name
+                    if lang:
+                        user.lang = lang
+                    user.last_seen = utcnow()
+                await s.flush()
+                return user
+        except IntegrityError:
+            if attempt:
+                raise
+    return None
 
 
 @safe(default=None)
@@ -147,6 +161,71 @@ async def users_total() -> int:
         return int(row.scalar_one() or 0)
 
 
+@safe(default=0)
+async def import_legacy_users() -> int:
+    """Eski `mediago.db` dagi foydalanuvchilarni admin bazasiga ko'chiradi.
+
+    Admin bazasi botdan keyinroq qo'shilgani uchun undan oldin kelgan
+    foydalanuvchilar `mg_users` da yo'q edi — «Jami foydalanuvchilar» esa
+    shundan sanaladi va haqiqiy sondan kam ko'rsatardi. Bu funksiya faqat
+    yetishmayotganlarini qo'shadi, mavjudlariga umuman tegmaydi.
+
+    Qaytaradi: qo'shilgan foydalanuvchilar soni.
+    """
+    if not DB_PATH.exists():
+        return 0
+
+    def read_legacy() -> list[dict[str, Any]]:
+        con = sqlite3.connect(DB_PATH)
+        con.row_factory = sqlite3.Row
+        try:
+            rows = con.execute(
+                "SELECT user_id, username, full_name, lang, created_at, last_seen FROM users"
+            ).fetchall()
+        except sqlite3.Error:
+            return []
+        finally:
+            con.close()
+        return [dict(r) for r in rows]
+
+    legacy = await asyncio.to_thread(read_legacy)
+    if not legacy:
+        return 0
+
+    def moment(value: Any) -> datetime:
+        # Eski baza vaqtni Unix soniyalarida saqlagan
+        try:
+            return datetime.fromtimestamp(int(value), timezone.utc)
+        except (TypeError, ValueError, OSError, OverflowError):
+            return utcnow()
+
+    async with session_scope() as s:
+        existing = {int(i) for i in (await s.execute(select(User.id))).scalars()}
+        added = 0
+        for row in legacy:
+            try:
+                uid = int(row["user_id"])
+            except (TypeError, ValueError):
+                continue
+            if uid in existing:
+                continue
+            created = moment(row.get("created_at"))
+            s.add(
+                User(
+                    id=uid,
+                    username=(row.get("username") or None),
+                    full_name=(row.get("full_name") or None),
+                    lang=(row.get("lang") or None),
+                    created_at=created,
+                    updated_at=created,
+                    last_seen=moment(row.get("last_seen") or row.get("created_at")),
+                )
+            )
+            existing.add(uid)
+            added += 1
+        return added
+
+
 @safe(default=list)
 async def all_user_ids(include_banned: bool = False) -> list[int]:
     async with session_scope() as s:
@@ -159,45 +238,159 @@ async def all_user_ids(include_banned: bool = False) -> list[int]:
 
 # ───────────────────────────── statistika ───────────────────────────
 
+def _as_utc(value: datetime | None) -> datetime | None:
+    """Bazadan kelgan vaqtni UTC ga keltiradi.
+
+    PostgreSQL mintaqa bilan qaytaradi, SQLite esa «yalang'och» (naive) —
+    lekin biz doim UTC yozamiz, shuning uchun mintaqasizini UTC deb olamiz.
+    """
+    if value is None:
+        return None
+    return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+
+
+def _boundaries(now: datetime) -> dict[str, datetime]:
+    """Statistika chegaralari — barchasi UTC da (baza shunday saqlaydi).
+
+    «Bugun» — mahalliy taqvim kuni (yarim tundan hozirgacha).
+    «24 soat / 7 kun / 30 kun» — siljib boruvchi oynalar.
+    Bu ikkisi ataylab ajratilgan: ertalab soat 9 da «bugun» va «24 soat»
+    butunlay boshqa raqam beradi, ikkalasi ham kerak.
+    """
+    local_now = now.astimezone(local_tz())
+    today_local = local_now.replace(hour=0, minute=0, second=0, microsecond=0)
+    return {
+        "today": today_local.astimezone(timezone.utc),
+        "yesterday": (today_local - timedelta(days=1)).astimezone(timezone.utc),
+        "day": now - timedelta(hours=24),
+        "week": now - timedelta(days=7),
+        "month": now - timedelta(days=30),
+    }
+
+
 @safe(default=dict)
-async def stats() -> dict[str, int]:
+async def stats() -> dict[str, Any]:
     now = datetime.now(timezone.utc)
+    edge = _boundaries(now)
+
     async with session_scope() as s:
         async def count(stmt) -> int:
             return int((await s.execute(stmt)).scalar_one() or 0)
 
+        async def since(column, start: datetime, end: datetime | None = None) -> int:
+            # `count(ustun)` — jadval ustunning o'zidan aniqlanadi; sanoq
+            # ustunlari NOT NULL, shuning uchun bu oddiy satr sanog'i bilan bir xil.
+            stmt = select(func.count(column)).where(column >= start)
+            if end is not None:
+                stmt = stmt.where(column < end)
+            return await count(stmt)
+
         total = await count(select(func.count()).select_from(User))
         banned = await count(select(func.count()).select_from(User).where(User.is_banned.is_(True)))
-        day = await count(
-            select(func.count()).select_from(User).where(User.last_seen >= now - timedelta(days=1))
-        )
-        week = await count(
-            select(func.count()).select_from(User).where(User.last_seen >= now - timedelta(days=7))
-        )
-        month = await count(
-            select(func.count()).select_from(User).where(User.last_seen >= now - timedelta(days=30))
-        )
-        new_today = await count(
-            select(func.count()).select_from(User).where(User.created_at >= now - timedelta(days=1))
-        )
-        downloads = await count(select(func.coalesce(func.sum(User.downloads), 0)))
-        dl_today = await count(
-            select(func.count()).select_from(DownloadLog)
-            .where(DownloadLog.created_at >= now - timedelta(days=1))
-        )
-        referred = await count(select(func.count()).select_from(ReferralEvent))
+
+        # Yangi qo'shilganlar — ro'yxatdan o'tgan vaqti bo'yicha
+        new_today = await since(User.created_at, edge["today"])
+        new_yesterday = await since(User.created_at, edge["yesterday"], edge["today"])
+        new_day = await since(User.created_at, edge["day"])
+        new_week = await since(User.created_at, edge["week"])
+        new_month = await since(User.created_at, edge["month"])
+
+        # Faollik — oxirgi marta botga kirgan vaqti bo'yicha
+        active_today = await since(User.last_seen, edge["today"])
+        active_day = await since(User.last_seen, edge["day"])
+        active_week = await since(User.last_seen, edge["week"])
+        active_month = await since(User.last_seen, edge["month"])
+
+        # Yuklamalar — `mg_downloads` jurnali haqiqiy manba: har bir yuklama
+        # alohida satr, shuning uchun davrlar bo'yicha aniq sanaladi.
+        # `mg_users.downloads` hisoblagichi esa faqat zaxira (o'chirilgan
+        # foydalanuvchining yuklamalari jurnalda qolib ketishi mumkin).
+        dl_total_log = await count(select(func.count()).select_from(DownloadLog))
+        dl_total_counter = await count(select(func.coalesce(func.sum(User.downloads), 0)))
+        downloads = max(dl_total_log, dl_total_counter)
+
+        dl_today = await since(DownloadLog.created_at, edge["today"])
+        dl_yesterday = await since(DownloadLog.created_at, edge["yesterday"], edge["today"])
+        dl_day = await since(DownloadLog.created_at, edge["day"])
+        dl_week = await since(DownloadLog.created_at, edge["week"])
+        dl_month = await since(DownloadLog.created_at, edge["month"])
+
+        referrals = await count(select(func.count()).select_from(ReferralEvent))
+        ref_today = await since(ReferralEvent.created_at, edge["today"])
+        ref_week = await since(ReferralEvent.created_at, edge["week"])
 
         return {
             "total": total,
             "banned": banned,
-            "active_day": day,
-            "active_week": week,
-            "active_month": month,
+            "alive": max(0, total - banned),
+
             "new_today": new_today,
+            "new_yesterday": new_yesterday,
+            "new_day": new_day,
+            "new_week": new_week,
+            "new_month": new_month,
+
+            "active_today": active_today,
+            "active_day": active_day,
+            "active_week": active_week,
+            "active_month": active_month,
+
             "downloads": downloads,
             "downloads_today": dl_today,
-            "referrals": referred,
+            "downloads_yesterday": dl_yesterday,
+            "downloads_day": dl_day,
+            "downloads_week": dl_week,
+            "downloads_month": dl_month,
+
+            "referrals": referrals,
+            "referrals_today": ref_today,
+            "referrals_week": ref_week,
+
+            "updated_at": now.astimezone(local_tz()),
         }
+
+
+@safe(default=list)
+async def daily_series(days: int = 7) -> list[dict[str, Any]]:
+    """So'nggi N kun — har bir kun uchun yangi foydalanuvchi va yuklamalar soni.
+
+    Kunlar mahalliy mintaqa bo'yicha bo'linadi. Guruhlash bazada emas, Python
+    tomonida qilinadi — SQLite va PostgreSQL ning sana funksiyalari boshqacha,
+    bu esa ikkalasida ham bir xil natija beradi.
+    """
+    days = max(1, min(days, 31))
+    tz = local_tz()
+    local_now = datetime.now(timezone.utc).astimezone(tz)
+    first_day = local_now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=days - 1)
+    start = first_day.astimezone(timezone.utc)
+
+    buckets: dict[str, dict[str, Any]] = {}
+    for i in range(days):
+        day = first_day + timedelta(days=i)
+        buckets[day.strftime("%Y-%m-%d")] = {"date": day.date(), "new": 0, "downloads": 0}
+
+    def bucket_of(value: datetime | None) -> dict[str, Any] | None:
+        moment = _as_utc(value)
+        if moment is None:
+            return None
+        return buckets.get(moment.astimezone(tz).strftime("%Y-%m-%d"))
+
+    async with session_scope() as s:
+        joined = await s.execute(select(User.created_at).where(User.created_at >= start))
+        for value in joined.scalars():
+            row = bucket_of(value)
+            if row is not None:
+                row["new"] += 1
+
+        loaded = await s.execute(
+            select(DownloadLog.created_at).where(DownloadLog.created_at >= start)
+        )
+        for value in loaded.scalars():
+            row = bucket_of(value)
+            if row is not None:
+                row["downloads"] += 1
+
+    return list(buckets.values())
 
 
 @safe(default=None)
