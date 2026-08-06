@@ -476,7 +476,7 @@ REGIONS: dict[str, dict[str, object]] = {
         ],
     },
     "en": {
-        "flag": "🇬🇧",
+        "flag": "🇺🇸",
         "cc": "us",
         "new": [
             "new songs official music video",
@@ -488,6 +488,12 @@ REGIONS: dict[str, dict[str, object]] = {
             "best hit songs playlist",
             "top music hits",
         ],
+    },
+    "gb": {
+        "flag": "🇬🇧",
+        "cc": "gb",
+        "new": ["new uk songs official video"],
+        "top": ["best british songs all time"],
     },
     "tr": {
         "flag": "🇹🇷",
@@ -706,6 +712,21 @@ async def _world_trend(local: str, limit: int) -> list[Track]:
     return _interleave(by_region, order, weights)
 
 
+async def _country_trend(region: str, limit: int) -> list[Track]:
+    """Bitta davlatning hozirgi trendi: Apple charti + o'sha tildagi YouTube premyeralari."""
+    per = max(14, limit // 2)
+
+    async def apple_one() -> list[Track]:
+        async with aiohttp.ClientSession(timeout=_TIMEOUT) as session:
+            _, tracks = await _apple_chart(session, region, limit)
+        return tracks
+
+    apple, youtube = await asyncio.gather(
+        apple_one(), _youtube_trend([region], region, per)
+    )
+    return _zip_sources(youtube.get(region) or [], apple)
+
+
 async def _regional_top(local: str, limit: int) -> list[Track]:
     """Barcha davrlarning xitlari — foydalanuvchi mintaqasi repertuari bo'yicha."""
     queries = _queries(local, "top")
@@ -729,18 +750,19 @@ async def _regional_top(local: str, limit: int) -> list[Track]:
     return pool
 
 
-async def charts(kind: str, lang: str = "uz", limit: int = 50) -> SearchResult:
-    """Tayyor ro'yxat: `kind="top"` — doimiy mashhurlar, `kind="new"` — hozirgi trend.
+async def charts(kind: str, lang: str = "uz", limit: int = 50, *, country: str = "") -> SearchResult:
+    """Tayyor ro'yxat.
 
-    • **top** — foydalanuvchi mintaqasining barcha davrlardagi xitlari.
-    • **new** — shu haftaning eng ko'p ko'rilayotgan yangi qo'shiqlari:
-      o'zbek, rus, ingliz va boshqa davlatlar (turk, qozoq, koreys, ispan,
-      hind, arab, ozarbayjon) navbat bilan aralashtirib beriladi.
+    • `kind="top"` — foydalanuvchi mintaqasining barcha davrlardagi xitlari.
+    • `kind="new"` — hozirgi trend:
+        · `country=""`      → dunyo bo'ylab aralash ro'yxat;
+        · `country="ru"` va h.k. → faqat o'sha davlatning trendi.
 
     Natija yarim soat keshlanadi — takroriy bosishda darhol ochiladi.
     """
     local = _region_of(lang)
-    key = (kind, local)
+    country = country if country in REGIONS else ""
+    key = (f"{kind}:{country}" if country else kind, local if not country else country)
 
     cached = _chart_cache.get(key)
     if cached and (asyncio.get_running_loop().time() - cached[0]) < _CHART_TTL:
@@ -754,9 +776,21 @@ async def charts(kind: str, lang: str = "uz", limit: int = 50) -> SearchResult:
         if cached and (now - cached[0]) < _CHART_TTL:
             return cached[1]
 
-        pool = await (_world_trend(local, limit) if kind == "new" else _regional_top(local, limit))
+        if kind == "new" and country:
+            pool = await _country_trend(country, limit)
+        elif kind == "new":
+            pool = await _world_trend(local, limit)
+        else:
+            pool = await _regional_top(local, limit)
+
         tracks = _dedupe(pool, limit)
-        result = SearchResult(query=kind, artist="", tracks=tracks, main_count=0, title=kind)
+        result = SearchResult(
+            query=kind,
+            artist="",
+            tracks=tracks,
+            main_count=0,
+            title=f"{kind}:{country}" if country else kind,
+        )
         if tracks:
             _chart_cache[key] = (now, result)
         return result

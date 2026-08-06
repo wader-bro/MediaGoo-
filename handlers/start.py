@@ -9,7 +9,7 @@ from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
-from config import ASSETS_DIR, EFFECTS
+from config import ADMIN_USERNAME, ASSETS_DIR, EFFECTS, owner_id
 from core import storage
 from core.animations import Loader
 from core.i18n import LANGUAGES, t
@@ -162,12 +162,42 @@ async def cb_help(callback: CallbackQuery, lang: str) -> None:
     await edit_or_send(callback, t("help", lang), kb.back_home(lang))
 
 
+async def _creator() -> str:
+    """Bot yaratuvchisining @username'i.
+
+    Avval `.env` dagi ADMIN_USERNAME, u bo'lmasa bazadagi asosiy adminning
+    username'i olinadi (admin botdan foydalangan bo'lsa saqlanib qolgan).
+    """
+    name = ADMIN_USERNAME or await storage.a(storage.username_of, owner_id())
+    return f"@{name}" if name else "—"
+
+
+async def _about_text(lang: str) -> str:
+    users = await storage.a(storage.users_count)
+    downloads = await storage.a(storage.get_stat, "downloads")
+    return t("about", lang, users=users, downloads=downloads, creator=await _creator())
+
+
 @router.callback_query(F.data == "nav:about")
 async def cb_about(callback: CallbackQuery, lang: str) -> None:
     await callback.answer()
-    users = await storage.a(storage.users_count)
-    downloads = await storage.a(storage.get_stat, "downloads")
-    await edit_or_send(callback, t("about", lang, users=users, downloads=downloads), kb.back_home(lang))
+    await edit_or_send(callback, await _about_text(lang), kb.back_home(lang))
+
+
+# ────────────────────────── playlistlar ─────────────────────────────
+
+@router.callback_query(F.data == "nav:pls")
+async def cb_playlists(callback: CallbackQuery, state: FSMContext, lang: str) -> None:
+    """Bosh menyudagi «Playlistlar»: musiqa va video playlistlariga yo'l."""
+    await state.clear()
+    await callback.answer()
+    await edit_or_send(callback, t("pls_intro", lang), kb.playlists_hub(lang))
+
+
+@router.message(Command("playlists", "playlist"))
+async def cmd_playlists(message: Message, state: FSMContext, lang: str) -> None:
+    await state.clear()
+    await message.answer(t("pls_intro", lang), reply_markup=kb.playlists_hub(lang))
 
 
 # ─────────────────── pastki (reply) klaviatura tugmalari ────────────
@@ -181,10 +211,10 @@ async def reply_menu_router(message: Message, state: FSMContext, lang: str) -> N
         await ask_language(message, lang)
     elif key == "menu_help":
         await message.answer(t("help", lang), reply_markup=kb.back_home(lang))
+    elif key == "menu_playlists":
+        await message.answer(t("pls_intro", lang), reply_markup=kb.playlists_hub(lang))
     elif key == "menu_about":
-        users = await storage.a(storage.users_count)
-        downloads = await storage.a(storage.get_stat, "downloads")
-        await message.answer(t("about", lang, users=users, downloads=downloads), reply_markup=kb.back_home(lang))
+        await message.answer(await _about_text(lang), reply_markup=kb.back_home(lang))
     elif key == "menu_download":
         from handlers.download import open_section as open_dl
         await open_dl(message, state, lang)

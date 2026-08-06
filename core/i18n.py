@@ -47,6 +47,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "menu_circle": "⭕️ Doira video",
         "menu_nick": "🎭 Nickname yasash",
         "menu_help": "❓ Yordam",
+        "menu_playlists": "🎶 Playlistlar",
         "menu_about": "💎 Bot haqida",
         "btn_back": "◀️ Orqaga",
         "btn_home": "🏠 Bosh menyu",
@@ -201,6 +202,38 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "mu_chart_loading": "🔥 Ro'yxat tayyorlanmoqda…",
         "mu_chart_loading_new": "🌍 Dunyo bo'ylab trendlar yig'ilmoqda…",
+
+        # — Trend: davlat tanlash —
+        "mu_trend_pick": (
+            "🌍 <b>TREND — DAVLATLAR</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "Qaysi davlatning <b>hozirgi trend</b> qo'shiqlarini\n"
+            "ko'rmoqchisiz?\n\n"
+            "👇 Davlatni tanlang:"
+        ),
+        "mu_country_loading": "🎧 {country} trendi yuklanmoqda…",
+        "mu_list_country": (
+            "{flag} <b>{country} — hozirgi trend</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "<i>Shu davlatda ayni paytda eng ko'p tinglanayotgan qo'shiqlar</i>\n\n"
+            "🎵 <b>{n}</b> ta qo'shiq · 📄 {page}/{pages}-sahifa\n\n"
+            "Yuklab olish uchun tanlang 👇"
+        ),
+        "mu_btn_countries": "🌐 Boshqa davlat",
+        "cn_world": "Dunyo bo'ylab",
+        "cn_uz": "O'zbekiston",
+        "cn_ru": "Rossiya",
+        "cn_en": "AQSH",
+        "cn_gb": "Angliya",
+        "cn_tr": "Turkiya",
+        "cn_kz": "Qozog'iston",
+        "cn_kr": "Koreya",
+        "cn_es": "Ispaniya",
+        "cn_in": "Hindiston",
+        "cn_ar": "Arab davlatlari",
+        "cn_az": "Ozarbayjon",
+        "cn_de": "Germaniya",
+        "cn_br": "Braziliya",
         "mu_recognized": (
             "🎯 <b>Aniqlandi!</b>\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
@@ -250,7 +283,54 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "pl_btn_clear_yes": "🗑 Ha, o'chirilsin",
         "pl_cleared": "🧹 Playlist tozalandi.",
+        "pl_exists": "ℹ️ Bu qo'shiq allaqachon playlistda",
         "menu_group": "➕ Guruhga qo'shish",
+
+        # — Playlistlar bo'limi (bosh menyudan) —
+        "pls_intro": (
+            "🎶 <b>PLAYLISTLAR</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "Saqlangan qo'shiqlaringiz va medialaringiz shu yerda.\n\n"
+            "🎵 <b>Musiqa playlist</b> — yuklab olingan qo'shiqlar\n"
+            "🎬 <b>Video playlist</b> — saqlangan media havolalar\n\n"
+            "👇 Bo'limni tanlang:"
+        ),
+        "pls_btn_music": "🎵 Musiqa playlist",
+        "pls_btn_video": "🎬 Video playlist",
+
+        # — Media playlist («Media yuklash» bo'limi) —
+        "mpl_intro": (
+            "🎬 <b>MEDIA PLAYLIST</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "🎞 <b>{n}</b> ta media · 📄 {page}/{pages}-sahifa\n\n"
+            "▶️ Qayta yuklash uchun ustiga bosing\n"
+            "🗑 O'chirish uchun yonidagi savatchani bosing"
+        ),
+        "mpl_empty": (
+            "🎬 <b>MEDIA PLAYLIST</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "Media playlist hozircha bo'sh.\n\n"
+            "💡 <i>Havoladan biror narsa yuklaganingizdan so'ng\n"
+            "«Playlistga o'tkazilsinmi?» tugmasini bossangiz —\n"
+            "u shu yerga tushadi.</i>"
+        ),
+        "mpl_saved": "🎬 Media playlistga qo'shildi",
+        "mpl_exists": "ℹ️ Bu havola allaqachon media playlistda",
+        "mpl_removed": "🗑 Media playlistdan o'chirildi",
+        "mpl_gone": "😕 Bu media playlistda topilmadi.",
+        "mpl_opening": "🔄 Havola qayta tayyorlanmoqda…",
+        "mpl_btn_clear": "🧹 Tozalash",
+        "mpl_ask_clear": (
+            "🧹 <b>Media playlistni tozalash</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "Barcha <b>{n}</b> ta yozuv o'chiriladi.\n\n"
+            "⚠️ Bu amalni qaytarib bo'lmaydi. Davom etamizmi?"
+        ),
+        "mpl_btn_clear_yes": "🗑 Ha, o'chirilsin",
+        "mpl_cleared": "🧹 Media playlist tozalandi.",
+        "dl_btn_mpl": "🎬 Media playlist",
+        "dl_btn_save_media": "💾 Playlistga o'tkazilsinmi?",
+        "dl_btn_save_audio": "🎶 Musiqa playlistiga o'tkazilsinmi?",
 
         # — Doira video —
         "ci_intro": (
@@ -332,7 +412,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "ko'p funksiyali bot.\n\n"
             "⚡️ Versiya: <b>1.0</b>\n"
             "🌍 Tillar: O'zbekcha · Русский · English\n"
-            "🛠 Texnologiya: aiogram 3 · yt-dlp · ffmpeg · Shazam\n\n"
+            "🛠 Texnologiya: aiogram 3 · yt-dlp · ffmpeg · Shazam\n"
+            "👨‍💻 Bot yaratuvchisi: {creator}\n\n"
             "📊 <b>Statistika</b>\n"
             "👥 Foydalanuvchilar: <b>{users}</b>\n"
             "📥 Yuklamalar: <b>{downloads}</b>"
@@ -427,6 +508,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "menu_circle": "⭕️ Кружок",
         "menu_nick": "🎭 Генератор ников",
         "menu_help": "❓ Помощь",
+        "menu_playlists": "🎶 Плейлисты",
         "menu_about": "💎 О боте",
         "btn_back": "◀️ Назад",
         "btn_home": "🏠 Главное меню",
@@ -579,6 +661,37 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "mu_chart_loading": "🔥 Готовлю подборку…",
         "mu_chart_loading_new": "🌍 Собираю тренды со всего мира…",
+
+        # — Тренд: выбор страны —
+        "mu_trend_pick": (
+            "🌍 <b>ТРЕНД — СТРАНЫ</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "Тренды какой страны показать <b>прямо сейчас</b>?\n\n"
+            "👇 Выберите страну:"
+        ),
+        "mu_country_loading": "🎧 Загружаю тренды: {country}…",
+        "mu_list_country": (
+            "{flag} <b>{country} — сейчас в тренде</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "<i>Что слушают в этой стране прямо сейчас</i>\n\n"
+            "🎵 <b>{n}</b> треков · 📄 Страница {page}/{pages}\n\n"
+            "Выберите для скачивания 👇"
+        ),
+        "mu_btn_countries": "🌐 Другая страна",
+        "cn_world": "Весь мир",
+        "cn_uz": "Узбекистан",
+        "cn_ru": "Россия",
+        "cn_en": "США",
+        "cn_gb": "Англия",
+        "cn_tr": "Турция",
+        "cn_kz": "Казахстан",
+        "cn_kr": "Корея",
+        "cn_es": "Испания",
+        "cn_in": "Индия",
+        "cn_ar": "Арабские страны",
+        "cn_az": "Азербайджан",
+        "cn_de": "Германия",
+        "cn_br": "Бразилия",
         "mu_recognized": (
             "🎯 <b>Распознано!</b>\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
@@ -627,7 +740,53 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "pl_btn_clear_yes": "🗑 Да, удалить",
         "pl_cleared": "🧹 Плейлист очищен.",
+        "pl_exists": "ℹ️ Этот трек уже в плейлисте",
         "menu_group": "➕ Добавить в группу",
+
+        # — Раздел «Плейлисты» (из главного меню) —
+        "pls_intro": (
+            "🎶 <b>ПЛЕЙЛИСТЫ</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "Здесь всё, что вы сохранили.\n\n"
+            "🎵 <b>Музыкальный плейлист</b> — скачанные треки\n"
+            "🎬 <b>Видео плейлист</b> — сохранённые медиа-ссылки\n\n"
+            "👇 Выберите раздел:"
+        ),
+        "pls_btn_music": "🎵 Музыкальный плейлист",
+        "pls_btn_video": "🎬 Видео плейлист",
+
+        # — Медиа плейлист (раздел «Скачать медиа») —
+        "mpl_intro": (
+            "🎬 <b>МЕДИА ПЛЕЙЛИСТ</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "🎞 <b>{n}</b> медиа · 📄 Страница {page}/{pages}\n\n"
+            "▶️ Нажмите, чтобы скачать снова\n"
+            "🗑 Корзина рядом — удалить"
+        ),
+        "mpl_empty": (
+            "🎬 <b>МЕДИА ПЛЕЙЛИСТ</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "Медиа плейлист пока пуст.\n\n"
+            "💡 <i>После загрузки по ссылке нажмите кнопку\n"
+            "«Перенести в плейлист?» — и медиа появится здесь.</i>"
+        ),
+        "mpl_saved": "🎬 Добавлено в медиа плейлист",
+        "mpl_exists": "ℹ️ Эта ссылка уже в медиа плейлисте",
+        "mpl_removed": "🗑 Удалено из медиа плейлиста",
+        "mpl_gone": "😕 Это медиа не найдено в плейлисте.",
+        "mpl_opening": "🔄 Готовлю ссылку заново…",
+        "mpl_btn_clear": "🧹 Очистить",
+        "mpl_ask_clear": (
+            "🧹 <b>Очистить медиа плейлист</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "Будут удалены все <b>{n}</b> записей.\n\n"
+            "⚠️ Действие необратимо. Продолжаем?"
+        ),
+        "mpl_btn_clear_yes": "🗑 Да, удалить",
+        "mpl_cleared": "🧹 Медиа плейлист очищен.",
+        "dl_btn_mpl": "🎬 Медиа плейлист",
+        "dl_btn_save_media": "💾 Перенести в плейлист?",
+        "dl_btn_save_audio": "🎶 Перенести в музыкальный плейлист?",
 
         "ci_intro": (
             "⭕️ <b>КРУГЛОЕ ВИДЕО</b>\n"
@@ -705,7 +864,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "контент.\n\n"
             "⚡️ Версия: <b>1.0</b>\n"
             "🌍 Языки: O'zbekcha · Русский · English\n"
-            "🛠 Технологии: aiogram 3 · yt-dlp · ffmpeg · Shazam\n\n"
+            "🛠 Технологии: aiogram 3 · yt-dlp · ffmpeg · Shazam\n"
+            "👨‍💻 Создатель бота: {creator}\n\n"
             "📊 <b>Статистика</b>\n"
             "👥 Пользователей: <b>{users}</b>\n"
             "📥 Загрузок: <b>{downloads}</b>"
@@ -795,6 +955,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "menu_circle": "⭕️ Video note",
         "menu_nick": "🎭 Nickname maker",
         "menu_help": "❓ Help",
+        "menu_playlists": "🎶 Playlists",
         "menu_about": "💎 About",
         "btn_back": "◀️ Back",
         "btn_home": "🏠 Main menu",
@@ -947,6 +1108,37 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "mu_chart_loading": "🔥 Building the chart…",
         "mu_chart_loading_new": "🌍 Collecting trends from around the world…",
+
+        # — Trending: country picker —
+        "mu_trend_pick": (
+            "🌍 <b>TRENDING — COUNTRIES</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "Whose <b>current trending</b> songs do you want to see?\n\n"
+            "👇 Pick a country:"
+        ),
+        "mu_country_loading": "🎧 Loading {country} trends…",
+        "mu_list_country": (
+            "{flag} <b>{country} — trending now</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "<i>What this country is playing right now</i>\n\n"
+            "🎵 <b>{n}</b> tracks · 📄 Page {page}/{pages}\n\n"
+            "Pick one to download 👇"
+        ),
+        "mu_btn_countries": "🌐 Another country",
+        "cn_world": "Worldwide",
+        "cn_uz": "Uzbekistan",
+        "cn_ru": "Russia",
+        "cn_en": "USA",
+        "cn_gb": "United Kingdom",
+        "cn_tr": "Türkiye",
+        "cn_kz": "Kazakhstan",
+        "cn_kr": "Korea",
+        "cn_es": "Spain",
+        "cn_in": "India",
+        "cn_ar": "Arab countries",
+        "cn_az": "Azerbaijan",
+        "cn_de": "Germany",
+        "cn_br": "Brazil",
         "mu_recognized": (
             "🎯 <b>Recognised!</b>\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
@@ -995,7 +1187,53 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "pl_btn_clear_yes": "🗑 Yes, delete",
         "pl_cleared": "🧹 Playlist cleared.",
+        "pl_exists": "ℹ️ This track is already in your playlist",
         "menu_group": "➕ Add to group",
+
+        # — Playlists hub (from the main menu) —
+        "pls_intro": (
+            "🎶 <b>PLAYLISTS</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "Everything you saved lives here.\n\n"
+            "🎵 <b>Music playlist</b> — downloaded tracks\n"
+            "🎬 <b>Video playlist</b> — saved media links\n\n"
+            "👇 Pick a section:"
+        ),
+        "pls_btn_music": "🎵 Music playlist",
+        "pls_btn_video": "🎬 Video playlist",
+
+        # — Media playlist (Download section) —
+        "mpl_intro": (
+            "🎬 <b>MEDIA PLAYLIST</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "🎞 <b>{n}</b> items · 📄 Page {page}/{pages}\n\n"
+            "▶️ Tap an item to download it again\n"
+            "🗑 Use the bin to remove it"
+        ),
+        "mpl_empty": (
+            "🎬 <b>MEDIA PLAYLIST</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "Your media playlist is empty.\n\n"
+            "💡 <i>After downloading from a link, tap\n"
+            "«Move to playlist?» and it will appear here.</i>"
+        ),
+        "mpl_saved": "🎬 Added to media playlist",
+        "mpl_exists": "ℹ️ This link is already in your media playlist",
+        "mpl_removed": "🗑 Removed from media playlist",
+        "mpl_gone": "😕 This item is no longer in the playlist.",
+        "mpl_opening": "🔄 Preparing the link again…",
+        "mpl_btn_clear": "🧹 Clear",
+        "mpl_ask_clear": (
+            "🧹 <b>Clear media playlist</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "All <b>{n}</b> entries will be deleted.\n\n"
+            "⚠️ This cannot be undone. Continue?"
+        ),
+        "mpl_btn_clear_yes": "🗑 Yes, delete",
+        "mpl_cleared": "🧹 Media playlist cleared.",
+        "dl_btn_mpl": "🎬 Media playlist",
+        "dl_btn_save_media": "💾 Move to playlist?",
+        "dl_btn_save_audio": "🎶 Move to music playlist?",
 
         "ci_intro": (
             "⭕️ <b>VIDEO NOTE</b>\n"
@@ -1071,7 +1309,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "popular platforms, recognises music and creates content.\n\n"
             "⚡️ Version: <b>1.0</b>\n"
             "🌍 Languages: O'zbekcha · Русский · English\n"
-            "🛠 Stack: aiogram 3 · yt-dlp · ffmpeg · Shazam\n\n"
+            "🛠 Stack: aiogram 3 · yt-dlp · ffmpeg · Shazam\n"
+            "👨‍💻 Bot creator: {creator}\n\n"
             "📊 <b>Stats</b>\n"
             "👥 Users: <b>{users}</b>\n"
             "📥 Downloads: <b>{downloads}</b>"

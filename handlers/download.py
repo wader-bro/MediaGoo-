@@ -37,14 +37,14 @@ _GATE = asyncio.Semaphore(3)
 
 async def open_section(message: Message, state: FSMContext, lang: str) -> None:
     await state.set_state(Download.waiting_link)
-    await message.answer(t("dl_intro", lang), reply_markup=kb.cancel_home(lang))
+    await message.answer(t("dl_intro", lang), reply_markup=kb.download_menu(lang))
 
 
 @router.callback_query(F.data == "nav:dl")
 async def cb_open(callback: CallbackQuery, state: FSMContext, lang: str) -> None:
     await callback.answer()
     await state.set_state(Download.waiting_link)
-    await edit_or_send(callback, t("dl_intro", lang), kb.cancel_home(lang))
+    await edit_or_send(callback, t("dl_intro", lang), kb.download_menu(lang))
 
 
 # ──────────────────────────── havolani qabul qilish ─────────────────
@@ -170,11 +170,11 @@ async def cb_download(callback: CallbackQuery, lang: str) -> None:
     async with _GATE:
         try:
             if kind == "video":
-                await _deliver_video(message, data, lang)
+                await _deliver_video(message, data, lang, token=token)
             elif kind == "audio":
-                await _deliver_audio(message, data, lang)
+                await _deliver_audio(message, data, lang, token=token)
             elif kind == "photo":
-                await _deliver_photos(message, data, lang)
+                await _deliver_photos(message, data, lang, token=token)
             elif kind == "circle":
                 await _deliver_circle(message, data, lang)
             else:
@@ -210,7 +210,7 @@ async def cb_quality(callback: CallbackQuery, lang: str) -> None:
 
     async with _GATE:
         try:
-            await _deliver_video(callback.message, data, lang, height=height, announce=False)
+            await _deliver_video(callback.message, data, lang, height=height, announce=False, token=token)
         except Exception as e:
             await callback.message.answer(t("dl_error", lang, err=html.escape(_short_err(e))))
             return
@@ -219,6 +219,52 @@ async def cb_quality(callback: CallbackQuery, lang: str) -> None:
     await refresh_markup(callback, kb.download_formats(lang, token, data["used"]))
     await storage.a(storage.bump, "downloads")
     await ads.after_download(callback.message, callback.from_user.id, "video", data.get("platform"))
+
+
+# ─────────────── playlistga o'tkazish («…o'tkazilsinmi?») ───────────
+
+@router.callback_query(F.data.startswith("plsave:"))
+async def cb_save_audio(callback: CallbackQuery, lang: str) -> None:
+    """Havoladan yuklangan qo'shiqni musiqa playlistiga qo'shadi."""
+    token = callback.data.split(":", 1)[1]
+    data = storage.get_token(token)
+    if not data:
+        await callback.answer(t("dl_expired", lang), show_alert=True)
+        return
+
+    title = (data.get("title") or "").strip() or (data.get("platform_name") or "MediaGo")
+    artist = (data.get("uploader") or "").strip()
+    added = await storage.a(
+        storage.playlist_add,
+        callback.from_user.id,
+        title,
+        artist,
+        data.get("url"),
+        f"{artist} {title}".strip(),
+    )
+    await callback.answer(t("pl_saved" if added else "pl_exists", lang))
+    await refresh_markup(callback, kb.save_audio(lang, token, saved=True))
+
+
+@router.callback_query(F.data.startswith("mplsave:"))
+async def cb_save_media(callback: CallbackQuery, lang: str) -> None:
+    """Havolani media playlistga qo'shadi."""
+    token = callback.data.split(":", 1)[1]
+    data = storage.get_token(token)
+    if not data:
+        await callback.answer(t("dl_expired", lang), show_alert=True)
+        return
+
+    added = await storage.a(
+        storage.media_add,
+        callback.from_user.id,
+        (data.get("title") or "").strip(),
+        data.get("url") or "",
+        data.get("platform_name") or "",
+        data.get("icon") or "",
+    )
+    await callback.answer(t("mpl_saved" if added else "mpl_exists", lang))
+    await refresh_markup(callback, kb.save_media(lang, token, saved=True))
 
 
 def _mark_used(token: str, data: dict, kind: str) -> None:
@@ -278,7 +324,13 @@ async def _guard_size(message: Message, path: Path, lang: str) -> bool:
 
 
 async def _deliver_video(
-    message: Message, data: dict, lang: str, *, height: int | None = None, announce: bool = True
+    message: Message,
+    data: dict,
+    lang: str,
+    *,
+    height: int | None = None,
+    announce: bool = True,
+    token: str = "",
 ) -> None:
     """Videoni yuboradi.
 
@@ -325,14 +377,20 @@ async def _deliver_video(
             await loader.set_text(t("dl_uploading", lang))
             await _send_parts(message, parts, data, lang)
             await loader.stop()
-            await message.answer(t("dl_parts_done", lang, n=len(parts)))
+            await message.answer(
+                t("dl_parts_done", lang, n=len(parts)),
+                reply_markup=kb.save_media(lang, token) if token else None,
+            )
             return
     finally:
         await loader.stop()
         downloader.cleanup_many(parts)
         downloader.cleanup(path)
 
-    await message.answer(t("dl_done", lang))
+    await message.answer(
+        t("dl_done", lang),
+        reply_markup=kb.save_media(lang, token) if token else None,
+    )
 
 
 async def _send_one_video(message: Message, path: Path, data: dict, lang: str) -> None:
@@ -381,7 +439,7 @@ async def _send_parts(message: Message, parts: list[Path], data: dict, lang: str
         )
 
 
-async def _deliver_audio(message: Message, data: dict, lang: str) -> None:
+async def _deliver_audio(message: Message, data: dict, lang: str, *, token: str = "") -> None:
     if not data.get("has_audio"):
         await message.answer(t("dl_no_audio", lang))
         return
@@ -420,10 +478,14 @@ async def _deliver_audio(message: Message, data: dict, lang: str) -> None:
         await loader.stop()
         downloader.cleanup(path)
 
-    await message.answer(t("dl_done", lang))
+    # Yuklangan qo'shiqni musiqa playlistiga o'tkazish taklifi
+    await message.answer(
+        t("dl_done", lang),
+        reply_markup=kb.save_audio(lang, token) if token else None,
+    )
 
 
-async def _deliver_photos(message: Message, data: dict, lang: str) -> None:
+async def _deliver_photos(message: Message, data: dict, lang: str, *, token: str = "") -> None:
     images: list[str] = list(data.get("images") or [])
     if not images:
         await message.answer(t("dl_no_photo", lang))
@@ -457,7 +519,10 @@ async def _deliver_photos(message: Message, data: dict, lang: str) -> None:
         await loader.stop()
         downloader.cleanup_many(paths)
 
-    await message.answer(t("dl_done", lang))
+    await message.answer(
+        t("dl_done", lang),
+        reply_markup=kb.save_media(lang, token) if token else None,
+    )
 
 
 async def _deliver_circle(message: Message, data: dict, lang: str) -> None:

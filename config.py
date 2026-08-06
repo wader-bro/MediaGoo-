@@ -46,6 +46,16 @@ ADMIN_IDS: set[int] = ADMINS
 def is_admin(user_id: int | None) -> bool:
     return bool(user_id) and user_id in ADMIN_IDS
 
+
+# Bot yaratuvchisining @username'i — «Bot haqida» bo'limida ko'rsatiladi.
+# Bo'sh qoldirilsa, bazadagi birinchi adminning username'i olinadi.
+ADMIN_USERNAME: str = (os.getenv("ADMIN_USERNAME") or "").strip().lstrip("@")
+
+
+def owner_id() -> int:
+    """Asosiy admin (bot yaratuvchisi) ID si."""
+    return next(iter(sorted(ADMIN_IDS)), 0)
+
 DEFAULT_LANG: str = (os.getenv("DEFAULT_LANG") or "uz").strip().lower()
 
 # ── Vaqt mintaqasi ──

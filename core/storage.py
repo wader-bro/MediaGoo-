@@ -58,6 +58,21 @@ def init() -> None:
             CREATE UNIQUE INDEX IF NOT EXISTS ux_playlist_track
                 ON playlist (user_id, title, artist);
             CREATE INDEX IF NOT EXISTS ix_playlist_user ON playlist (user_id, id);
+
+            -- Media playlist: havoladan yuklangan videolar («Media yuklash» bo'limi)
+            CREATE TABLE IF NOT EXISTS media_playlist (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id    INTEGER NOT NULL,
+                title      TEXT NOT NULL,
+                url        TEXT NOT NULL,
+                platform   TEXT NOT NULL DEFAULT '',
+                icon       TEXT NOT NULL DEFAULT '',
+                created_at INTEGER NOT NULL
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS ux_media_playlist_url
+                ON media_playlist (user_id, url);
+            CREATE INDEX IF NOT EXISTS ix_media_playlist_user
+                ON media_playlist (user_id, id);
             """
         )
         db.commit()
@@ -85,6 +100,18 @@ def touch_user(user_id: int, username: str | None, full_name: str | None) -> boo
         )
         db.commit()
         return False
+
+
+def username_of(user_id: int) -> str:
+    """Foydalanuvchining @username'i (bo'lmasa — bo'sh satr).
+
+    «Bot haqida» bo'limida yaratuvchining username'ini ko'rsatish uchun kerak.
+    """
+    if not user_id:
+        return ""
+    with _lock:
+        row = _db().execute("SELECT username FROM users WHERE user_id=?", (user_id,)).fetchone()
+    return (row["username"] or "").lstrip("@") if row else ""
 
 
 def get_lang(user_id: int) -> str | None:
@@ -229,6 +256,100 @@ def playlist_count(user_id: int) -> int:
     with _lock:
         row = _db().execute(
             "SELECT COUNT(*) AS c FROM playlist WHERE user_id=?", (user_id,)
+        ).fetchone()
+    return int(row["c"]) if row else 0
+
+
+# ─────────────────────────── media playlist ─────────────────────────
+# «Media yuklash» bo'limida saqlangan havolalar: video/rasm/audio —
+# hammasini keyinchalik bitta bosishda qayta yuklab olish mumkin.
+
+MEDIA_MAX = 100
+
+
+def media_add(
+    user_id: int,
+    title: str,
+    url: str,
+    platform: str = "",
+    icon: str = "",
+) -> bool:
+    """Havolani media playlistga qo'shadi. Yangi qo'shilgan bo'lsa True."""
+    url = (url or "").strip()
+    if not url:
+        return False
+    title = ((title or "").strip() or url)[:160]
+    now = int(time.time() * 1000)
+
+    with _lock:
+        db = _db()
+        row = db.execute(
+            "SELECT id FROM media_playlist WHERE user_id=? AND url=?", (user_id, url)
+        ).fetchone()
+        if row:
+            # takror: yozuvni yangilab, ro'yxat boshiga ko'taramiz
+            db.execute(
+                "UPDATE media_playlist SET title=?, platform=?, icon=?, created_at=? WHERE id=?",
+                (title, platform, icon, now, row["id"]),
+            )
+            db.commit()
+            return False
+
+        db.execute(
+            "INSERT INTO media_playlist (user_id, title, url, platform, icon, created_at)"
+            " VALUES (?,?,?,?,?,?)",
+            (user_id, title, url, platform, icon, now),
+        )
+        db.execute(
+            "DELETE FROM media_playlist WHERE user_id=? AND id NOT IN ("
+            "  SELECT id FROM media_playlist WHERE user_id=?"
+            "  ORDER BY created_at DESC, id DESC LIMIT ?"
+            ")",
+            (user_id, user_id, MEDIA_MAX),
+        )
+        db.commit()
+        return True
+
+
+def media_items(user_id: int, limit: int = MEDIA_MAX) -> list[dict[str, Any]]:
+    with _lock:
+        rows = _db().execute(
+            "SELECT id, title, url, platform, icon FROM media_playlist WHERE user_id=?"
+            " ORDER BY created_at DESC, id DESC LIMIT ?",
+            (user_id, limit),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def media_get(user_id: int, item_id: int) -> dict[str, Any] | None:
+    with _lock:
+        row = _db().execute(
+            "SELECT id, title, url, platform, icon FROM media_playlist WHERE user_id=? AND id=?",
+            (user_id, item_id),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def media_remove(user_id: int, item_id: int) -> bool:
+    with _lock:
+        db = _db()
+        cur = db.execute("DELETE FROM media_playlist WHERE user_id=? AND id=?", (user_id, item_id))
+        db.commit()
+    return cur.rowcount > 0
+
+
+def media_clear(user_id: int) -> int:
+    with _lock:
+        db = _db()
+        cur = db.execute("DELETE FROM media_playlist WHERE user_id=?", (user_id,))
+        db.commit()
+    return cur.rowcount
+
+
+def media_count(user_id: int) -> int:
+    with _lock:
+        row = _db().execute(
+            "SELECT COUNT(*) AS c FROM media_playlist WHERE user_id=?", (user_id,)
         ).fetchone()
     return int(row["c"]) if row else 0
 

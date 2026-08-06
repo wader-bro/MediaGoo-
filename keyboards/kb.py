@@ -44,7 +44,7 @@ def main_menu(lang: str) -> InlineKeyboardMarkup:
     rows.append(
         [
             InlineKeyboardButton(text=t("menu_lang", lang), callback_data="nav:lang"),
-            InlineKeyboardButton(text=t("menu_help", lang), callback_data="nav:help"),
+            InlineKeyboardButton(text=t("menu_playlists", lang), callback_data="nav:pls"),
             InlineKeyboardButton(text=t("menu_about", lang), callback_data="nav:about"),
         ]
     )
@@ -64,8 +64,8 @@ def reply_menu(lang: str) -> ReplyKeyboardMarkup:
                 KeyboardButton(text=t("menu_nick", lang)),
             ],
             [
+                KeyboardButton(text=t("menu_playlists", lang)),
                 KeyboardButton(text=t("menu_lang", lang)),
-                KeyboardButton(text=t("menu_help", lang)),
             ],
         ],
         resize_keyboard=True,
@@ -74,7 +74,10 @@ def reply_menu(lang: str) -> ReplyKeyboardMarkup:
 
 
 # Pastki klaviatura matnini (istalgan tildagi) kalitga aylantiradi
-_MENU_KEYS = ("menu_download", "menu_music", "menu_circle", "menu_nick", "menu_lang", "menu_help", "menu_about")
+_MENU_KEYS = (
+    "menu_download", "menu_music", "menu_circle", "menu_nick",
+    "menu_lang", "menu_help", "menu_about", "menu_playlists",
+)
 _MENU_INDEX: dict[str, str] = {
     table[key]: key
     for table in TRANSLATIONS.values()
@@ -136,6 +139,55 @@ def download_formats(lang: str, token: str, used: set[str] | None = None) -> Inl
     )
 
 
+def download_menu(lang: str) -> InlineKeyboardMarkup:
+    """«Media yuklash» bo'limiga kirganda: media playlist + bekor qilish."""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text=t("dl_btn_mpl", lang), callback_data="nav:mpl")],
+            [
+                InlineKeyboardButton(text=t("btn_cancel", lang), callback_data="nav:cancel"),
+                InlineKeyboardButton(text=t("btn_home", lang), callback_data="nav:home"),
+            ],
+        ]
+    )
+
+
+def save_media(lang: str, token: str, saved: bool = False) -> InlineKeyboardMarkup:
+    """Yuklab bo'lgach: «Playlistga o'tkazilsinmi?» (video/rasm uchun)."""
+    top = (
+        InlineKeyboardButton(text=f"✅ {t('mpl_saved', lang)}", callback_data="noop")
+        if saved
+        else InlineKeyboardButton(text=t("dl_btn_save_media", lang), callback_data=f"mplsave:{token}")
+    )
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [top],
+            [
+                InlineKeyboardButton(text=t("dl_btn_mpl", lang), callback_data="nav:mpl"),
+                InlineKeyboardButton(text=t("btn_home", lang), callback_data="nav:home"),
+            ],
+        ]
+    )
+
+
+def save_audio(lang: str, token: str, saved: bool = False) -> InlineKeyboardMarkup:
+    """Yuklab bo'lgach: «Musiqa playlistiga o'tkazilsinmi?» (audio uchun)."""
+    top = (
+        InlineKeyboardButton(text=f"✅ {t('pl_saved', lang)}", callback_data="noop")
+        if saved
+        else InlineKeyboardButton(text=t("dl_btn_save_audio", lang), callback_data=f"plsave:{token}")
+    )
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [top],
+            [
+                InlineKeyboardButton(text=t("mu_btn_playlist", lang), callback_data="nav:pl"),
+                InlineKeyboardButton(text=t("btn_home", lang), callback_data="nav:home"),
+            ],
+        ]
+    )
+
+
 def quality_menu(lang: str, token: str, qualities: list[dict], max_bytes: int) -> InlineKeyboardMarkup:
     """Sifat tanlash. Limitdan oshadiganlar «qismlarga bo'linadi» deb belgilanadi."""
     rows: list[list[InlineKeyboardButton]] = []
@@ -167,7 +219,7 @@ def music_menu(lang: str) -> InlineKeyboardMarkup:
         inline_keyboard=[
             [
                 InlineKeyboardButton(text=t("mu_btn_top", lang), callback_data="muc:top"),
-                InlineKeyboardButton(text=t("mu_btn_trend", lang), callback_data="muc:new"),
+                InlineKeyboardButton(text=t("mu_btn_trend", lang), callback_data="muc:pick"),
             ],
             [
                 InlineKeyboardButton(text=t("mu_btn_text", lang), callback_data="mu:text"),
@@ -178,6 +230,53 @@ def music_menu(lang: str) -> InlineKeyboardMarkup:
                 InlineKeyboardButton(text=t("mu_btn_photo", lang), callback_data="mu:photo"),
             ],
             [InlineKeyboardButton(text=t("mu_btn_playlist", lang), callback_data="nav:pl")],
+            [InlineKeyboardButton(text=t("btn_home", lang), callback_data="nav:home")],
+        ]
+    )
+
+
+def trend_countries(lang: str) -> InlineKeyboardMarkup:
+    """Trend bo'limi: davlatlar ro'yxati — «🇺🇿 O'zbekiston songs» ko'rinishida.
+
+    Tugma bosilganda faqat o'sha davlatning hozirgi trend qo'shiqlari chiqadi.
+    """
+    from services.music import REGIONS
+
+    rows: list[list[InlineKeyboardButton]] = [
+        [InlineKeyboardButton(text=f"🌍 {t('cn_world', lang)} songs", callback_data="muc:new")]
+    ]
+
+    row: list[InlineKeyboardButton] = []
+    for code, meta in REGIONS.items():
+        row.append(
+            InlineKeyboardButton(
+                text=f"{meta['flag']} {t(f'cn_{code}', lang)} songs",
+                callback_data=f"muct:{code}",
+            )
+        )
+        if len(row) == 2:
+            rows.append(row)
+            row = []
+    if row:
+        rows.append(row)
+
+    rows.append(
+        [
+            InlineKeyboardButton(text=t("btn_back", lang), callback_data="nav:mu"),
+            InlineKeyboardButton(text=t("btn_home", lang), callback_data="nav:home"),
+        ]
+    )
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+# ──────────────────────── playlistlar bo'limi ───────────────────────
+
+def playlists_hub(lang: str) -> InlineKeyboardMarkup:
+    """Bosh menyudagi «Playlistlar»: musiqa va video playlistlarga yo'l."""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text=t("pls_btn_music", lang), callback_data="nav:pl")],
+            [InlineKeyboardButton(text=t("pls_btn_video", lang), callback_data="nav:mpl")],
             [InlineKeyboardButton(text=t("btn_home", lang), callback_data="nav:home")],
         ]
     )
@@ -194,6 +293,7 @@ def music_page(
     *,
     main_artist: str = "",
     main_count: int = 0,
+    chart: str = "",
 ) -> InlineKeyboardMarkup:
     """Qo'shiqlar ro'yxati + «oldingi / keyingi» sahifa tugmalari.
 
@@ -233,6 +333,12 @@ def music_page(
             ),
         ]
         rows.append(nav)
+
+    # Davlat trendida — boshqa davlatni tanlash uchun tez tugma
+    if chart.startswith("new"):
+        rows.append(
+            [InlineKeyboardButton(text=t("mu_btn_countries", lang), callback_data="muc:pick")]
+        )
 
     rows.append(
         [
@@ -310,6 +416,74 @@ def playlist_clear_confirm(lang: str) -> InlineKeyboardMarkup:
             [
                 InlineKeyboardButton(text=t("pl_btn_clear_yes", lang), callback_data="plc:yes"),
                 InlineKeyboardButton(text=t("btn_back", lang), callback_data="nav:pl"),
+            ]
+        ]
+    )
+
+
+# ───────────────────────── media playlist ───────────────────────────
+
+def media_playlist_page(lang: str, items: list[dict], page: int) -> InlineKeyboardMarkup:
+    """Saqlangan media havolalar: «media» + «🗑 o'chirish» qatorlari."""
+    pages = max(1, (len(items) + PER_PAGE - 1) // PER_PAGE)
+    page = max(0, min(page, pages - 1))
+    start = page * PER_PAGE
+    chunk = items[start : start + PER_PAGE]
+
+    rows: list[list[InlineKeyboardButton]] = []
+    for offset, item in enumerate(chunk):
+        icon = item.get("icon") or "🎬"
+        title = item.get("title") or "—"
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=f"{icon} {title[:46]}",
+                    callback_data=f"mplt:{item['id']}",
+                ),
+                InlineKeyboardButton(text="🗑", callback_data=f"mpld:{item['id']}:{page}"),
+            ]
+        )
+
+    if pages > 1:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=t("mu_prev", lang),
+                    callback_data=f"mplp:{page - 1}" if page > 0 else "noop",
+                ),
+                InlineKeyboardButton(text=f"{page + 1}/{pages}", callback_data="noop"),
+                InlineKeyboardButton(
+                    text=t("mu_next", lang),
+                    callback_data=f"mplp:{page + 1}" if page < pages - 1 else "noop",
+                ),
+            ]
+        )
+
+    rows.append(
+        [
+            InlineKeyboardButton(text=t("mpl_btn_clear", lang), callback_data="mplc:ask"),
+            InlineKeyboardButton(text=t("menu_download", lang), callback_data="nav:dl"),
+        ]
+    )
+    rows.append([InlineKeyboardButton(text=t("btn_home", lang), callback_data="nav:home")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def media_playlist_empty(lang: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text=t("menu_download", lang), callback_data="nav:dl")],
+            [InlineKeyboardButton(text=t("btn_home", lang), callback_data="nav:home")],
+        ]
+    )
+
+
+def media_playlist_clear_confirm(lang: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text=t("mpl_btn_clear_yes", lang), callback_data="mplc:yes"),
+                InlineKeyboardButton(text=t("btn_back", lang), callback_data="nav:mpl"),
             ]
         ]
     )

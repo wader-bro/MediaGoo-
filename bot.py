@@ -75,18 +75,21 @@ COMMANDS = {
     "uz": [
         ("start", "🚀 Botni ishga tushirish"),
         ("menu", "🏠 Asosiy menyu"),
+        ("playlists", "🎶 Playlistlar"),
         ("lang", "🌍 Tilni o'zgartirish"),
         ("help", "❓ Yordam"),
     ],
     "ru": [
         ("start", "🚀 Запустить бота"),
         ("menu", "🏠 Главное меню"),
+        ("playlists", "🎶 Плейлисты"),
         ("lang", "🌍 Сменить язык"),
         ("help", "❓ Помощь"),
     ],
     "en": [
         ("start", "🚀 Start the bot"),
         ("menu", "🏠 Main menu"),
+        ("playlists", "🎶 Playlists"),
         ("lang", "🌍 Change language"),
         ("help", "❓ Help"),
     ],

@@ -135,6 +135,19 @@ def _page_text(data: dict, page: int, lang: str) -> str:
     main_count = int(data.get("main_count") or 0)
     chart = data.get("chart") or ""
 
+    # «new:uz» — bitta davlat trendi
+    if chart.startswith("new:"):
+        code = chart.split(":", 1)[1]
+        return t(
+            "mu_list_country",
+            lang,
+            flag=str(music.REGIONS.get(code, {}).get("flag") or "🌍"),
+            country=t(f"cn_{code}", lang),
+            n=len(tracks),
+            page=page + 1,
+            pages=pages,
+        )
+
     if chart in ("top", "new"):
         return t(
             "mu_list_chart",
@@ -183,6 +196,7 @@ async def _show_page(message: Message, token: str, page: int, lang: str) -> None
             page,
             main_artist=data.get("artist") or "",
             main_count=int(data.get("main_count") or 0),
+            chart=data.get("chart") or "",
         ),
     )
 
@@ -194,9 +208,52 @@ async def cb_noop(callback: CallbackQuery) -> None:
 
 # ─────────────────── 🔥 Top mashhur · 📈 Trend yangi ────────────────
 
+@router.callback_query(F.data == "muc:pick")
+async def cb_trend_countries(callback: CallbackQuery, state: FSMContext, lang: str) -> None:
+    """Trend bo'limi: avval davlatlar ro'yxati chiqadi."""
+    await state.clear()
+    await callback.answer()
+    await edit_or_send(callback, t("mu_trend_pick", lang), kb.trend_countries(lang))
+
+
+@router.callback_query(F.data.startswith("muct:"))
+async def cb_country_chart(callback: CallbackQuery, state: FSMContext, lang: str) -> None:
+    """Bitta davlatning hozirgi trend qo'shiqlari."""
+    code = callback.data.split(":", 1)[1]
+    if code not in music.REGIONS:
+        await callback.answer()
+        return
+
+    await state.clear()
+    await callback.answer()
+    message = callback.message
+    if message is None:
+        return
+
+    loader = Loader(
+        message,
+        t("mu_country_loading", lang, country=t(f"cn_{code}", lang)),
+        frames="wave",
+        interval=0.3,
+    )
+    await loader.start()
+    try:
+        result = await music.charts("new", lang, limit=50, country=code)
+    except Exception:
+        result = music.SearchResult("new", "", [], 0, f"new:{code}")
+    finally:
+        await loader.stop()
+
+    if not result.tracks:
+        await message.answer(t("mu_not_found", lang), reply_markup=kb.trend_countries(lang))
+        return
+
+    await _show_page(message, _store_result(result), 0, lang)
+
+
 @router.callback_query(F.data.startswith("muc:"))
 async def cb_chart(callback: CallbackQuery, state: FSMContext, lang: str) -> None:
-    """Tayyor ro'yxatlar: doimiy mashhurlar va hozirgi trend."""
+    """Tayyor ro'yxatlar: doimiy mashhurlar va hozirgi trend (dunyo bo'ylab)."""
     kind = callback.data.split(":", 1)[1]
     if kind not in ("top", "new"):
         await callback.answer()
@@ -255,6 +312,7 @@ async def cb_page(callback: CallbackQuery, lang: str) -> None:
             page,
             main_artist=data.get("artist") or "",
             main_count=int(data.get("main_count") or 0),
+            chart=data.get("chart") or "",
         ),
     )
 
