@@ -221,20 +221,32 @@ async def cb_noop(callback: CallbackQuery) -> None:
 
 # ─────────────────── 🔥 Top mashhur · 📈 Trend yangi ────────────────
 
-@router.callback_query(F.data == "muc:pick")
-async def cb_trend_countries(callback: CallbackQuery, state: FSMContext, lang: str) -> None:
-    """Trend bo'limi: avval davlatlar ro'yxati chiqadi."""
+@router.callback_query(F.data.startswith("mupick:"))
+async def cb_pick_countries(callback: CallbackQuery, state: FSMContext, lang: str) -> None:
+    """Top yoki Trend: avval davlatlar ro'yxati chiqadi."""
+    kind = callback.data.split(":", 1)[1]
+    if kind not in ("top", "new"):
+        await callback.answer()
+        return
+
     await state.clear()
     await callback.answer()
-    await edit_or_send(callback, t("mu_trend_pick", lang), kb.trend_countries(lang))
+    if kind == "top":
+        await edit_or_send(callback, t("mu_top_pick", lang), kb.top_countries(lang))
+    else:
+        await edit_or_send(callback, t("mu_trend_pick", lang), kb.trend_countries(lang))
 
 
-@router.callback_query(F.data == "muc:topick")
-async def cb_top_countries(callback: CallbackQuery, state: FSMContext, lang: str) -> None:
-    """Top mashhur: avval davlatlar ro'yxati chiqadi."""
+# Eski tugmalar (muc:pick / muc:topick) — hali ochiq xabarlarda ishlasin
+@router.callback_query(F.data.in_({"muc:pick", "muc:topick"}))
+async def cb_pick_countries_legacy(callback: CallbackQuery, state: FSMContext, lang: str) -> None:
+    kind = "new" if callback.data == "muc:pick" else "top"
     await state.clear()
     await callback.answer()
-    await edit_or_send(callback, t("mu_top_pick", lang), kb.top_countries(lang))
+    if kind == "top":
+        await edit_or_send(callback, t("mu_top_pick", lang), kb.top_countries(lang))
+    else:
+        await edit_or_send(callback, t("mu_trend_pick", lang), kb.trend_countries(lang))
 
 
 @router.callback_query(F.data.startswith("muct:"))
@@ -307,9 +319,9 @@ async def cb_country_top(callback: CallbackQuery, state: FSMContext, lang: str) 
     await _show_page(message, _store_result(result), 0, lang)
 
 
-@router.callback_query(F.data.startswith("muc:"))
-async def cb_chart(callback: CallbackQuery, state: FSMContext, lang: str) -> None:
-    """Tayyor ro'yxatlar: doimiy mashhurlar va hozirgi trend (dunyo bo'ylab)."""
+@router.callback_query(F.data.startswith("mucw:"))
+async def cb_world_chart(callback: CallbackQuery, state: FSMContext, lang: str) -> None:
+    """Dunyo bo'ylab top/trend (davlatlar ro'yxatidan «Dunyo bo'ylab»)."""
     kind = callback.data.split(":", 1)[1]
     if kind not in ("top", "new"):
         await callback.answer()
@@ -341,6 +353,22 @@ async def cb_chart(callback: CallbackQuery, state: FSMContext, lang: str) -> Non
         return
 
     await _show_page(message, _store_result(result), 0, lang)
+
+
+@router.callback_query(F.data.startswith("muc:"))
+async def cb_chart(callback: CallbackQuery, state: FSMContext, lang: str) -> None:
+    """Eski tugmalar: top/new/pick/topick — hammasi davlatlar ro'yxatiga ochiladi."""
+    kind = callback.data.split(":", 1)[1]
+    await state.clear()
+    await callback.answer()
+
+    # Avvalgi menyulardagi «Top mashhur» / «Trend» — to'g'ridan chart emas, davlatlar
+    if kind in ("top", "topick"):
+        await edit_or_send(callback, t("mu_top_pick", lang), kb.top_countries(lang))
+        return
+    if kind in ("new", "pick"):
+        await edit_or_send(callback, t("mu_trend_pick", lang), kb.trend_countries(lang))
+        return
 
 
 @router.callback_query(F.data.startswith("mup:"))
