@@ -454,11 +454,13 @@ REGIONS: dict[str, dict[str, object]] = {
             "o'zbek yangi qo'shiqlar premyera",
             "o'zbek trend qo'shiq yangi klip",
             "uzbek rap yangi trek",
+            "phonk music drift phonk",
         ],
         "top": [
             "eng mashhur o'zbek qo'shiqlari",
             "o'zbek xit qo'shiqlar",
             "o'zbek estrada xit klip",
+            "phonk music brazilian phonk",
         ],
     },
     "ru": {
@@ -468,11 +470,13 @@ REGIONS: dict[str, dict[str, object]] = {
             "новые песни премьера клип",
             "новинки музыки тренд",
             "русский рэп новый трек",
+            "фонк музыка drift phonk",
         ],
         "top": [
             "самые популярные песни",
             "русские хиты все времена",
             "лучшие песни хиты",
+            "фонк музыка phonk",
         ],
     },
     "en": {
@@ -482,30 +486,32 @@ REGIONS: dict[str, dict[str, object]] = {
             "new songs official music video",
             "trending music new release",
             "new hip hop songs this week",
+            "drift phonk new music video",
         ],
         "top": [
             "most popular songs all time",
             "best hit songs playlist",
             "top music hits",
+            "brazilian phonk music video",
         ],
     },
     "gb": {
         "flag": "🇬🇧",
         "cc": "gb",
-        "new": ["new uk songs official video"],
-        "top": ["best british songs all time"],
+        "new": ["new uk songs official video", "uk phonk music video"],
+        "top": ["best british songs all time", "phonk music hits"],
     },
     "tr": {
         "flag": "🇹🇷",
         "cc": "tr",
-        "new": ["türkçe yeni şarkı klip"],
-        "top": ["en çok dinlenen türkçe şarkılar"],
+        "new": ["türkçe yeni şarkı klip", "phonk müzik"],
+        "top": ["en çok dinlenen türkçe şarkılar", "phonk müzik"],
     },
     "kz": {
         "flag": "🇰🇿",
         "cc": "kz",
-        "new": ["қазақша жаңа әндер клип"],
-        "top": ["қазақша хит әндер"],
+        "new": ["қазақша жаңа әндер клип", "фонк музыка"],
+        "top": ["қазақша хит әндер", "phonk music"],
     },
     "kr": {
         "flag": "🇰🇷",
@@ -516,8 +522,8 @@ REGIONS: dict[str, dict[str, object]] = {
     "es": {
         "flag": "🇪🇸",
         "cc": "es",
-        "new": ["música nueva estreno video oficial"],
-        "top": ["canciones mas populares de todos los tiempos"],
+        "new": ["música nueva estreno video oficial", "phonk música"],
+        "top": ["canciones mas populares de todos los tiempos", "phonk music"],
     },
     "in": {
         "flag": "🇮🇳",
@@ -534,29 +540,93 @@ REGIONS: dict[str, dict[str, object]] = {
     "az": {
         "flag": "🇦🇿",
         "cc": "az",
-        "new": ["yeni azeri mahnilar klip"],
-        "top": ["en meshur azeri mahnilar"],
+        "new": ["yeni azeri mahnilar klip", "phonk music"],
+        "top": ["en meshur azeri mahnilar", "фонк музыка"],
     },
     "de": {
         "flag": "🇩🇪",
         "cc": "de",
-        "new": ["neue deutsche lieder musikvideo"],
-        "top": ["beste deutsche songs"],
+        "new": ["neue deutsche lieder musikvideo", "phonk musik"],
+        "top": ["beste deutsche songs", "phonk music"],
     },
     "br": {
         "flag": "🇧🇷",
         "cc": "br",
-        "new": ["música nova clipe oficial brasil"],
-        "top": ["melhores músicas brasileiras"],
+        "new": [
+            "música nova clipe oficial brasil",
+            "brazilian phonk new",
+            "phonk brasileiro clipe",
+        ],
+        "top": [
+            "melhores músicas brasileiras",
+            "brazilian phonk music",
+            "phonk brasileiro hits",
+        ],
+    },
+    "jp": {
+        "flag": "🇯🇵",
+        "cc": "jp",
+        "new": ["新曲 mv 公式", "jpop new release official"],
+        "top": ["人気 日本の歌", "best jpop songs all time"],
+    },
+    "fr": {
+        "flag": "🇫🇷",
+        "cc": "fr",
+        "new": ["nouveauté musique clip officiel", "phonk musique"],
+        "top": ["chansons les plus populaires", "phonk music"],
+    },
+    "it": {
+        "flag": "🇮🇹",
+        "cc": "it",
+        "new": ["nuove canzoni video ufficiale"],
+        "top": ["canzoni italiane più famose"],
+    },
+    "mx": {
+        "flag": "🇲🇽",
+        "cc": "mx",
+        "new": ["música nueva mexico video oficial", "phonk música"],
+        "top": ["canciones mexicanas más populares", "phonk music"],
+    },
+    "pl": {
+        "flag": "🇵🇱",
+        "cc": "pl",
+        "new": ["nowe polskie piosenki teledysk", "phonk muzyka"],
+        "top": ["najpopularniejsze polskie piosenki", "phonk music"],
+    },
+    "ua": {
+        "flag": "🇺🇦",
+        "cc": "ua",
+        "new": ["нові українські пісні кліп", "фонк музика"],
+        "top": ["найпопулярніші українські пісні", "фонк музика"],
+    },
+    "id": {
+        "flag": "🇮🇩",
+        "cc": "id",
+        "new": ["lagu baru indonesia video resmi", "phonk music"],
+        "top": ["lagu indonesia terpopuler", "phonk music"],
+    },
+    "ca": {
+        "flag": "🇨🇦",
+        "cc": "ca",
+        "new": ["new canadian songs official video"],
+        "top": ["best canadian songs all time", "phonk music"],
+    },
+    "au": {
+        "flag": "🇦🇺",
+        "cc": "au",
+        "new": ["new australian songs official video"],
+        "top": ["best australian songs all time", "phonk music"],
     },
 }
 
-# Trend ro'yxatida asosiy o'rinni egallaydigan mintaqalar (qolganlari to'ldiruvchi)
-_CORE_REGIONS = ("uz", "ru", "en")
+# Trend / Top ro'yxatida asosiy o'rinni egallaydigan mintaqalar (qolganlari to'ldiruvchi)
+_CORE_REGIONS = ("uz", "ru", "en", "br")
 
 # YouTube klip-premyeralari qo'shimcha qiymat beradigan mintaqalar.
 # Qolganlari uchun Apple charti yetarli — bu qidiruvni ancha tezlashtiradi.
-_YT_TREND_REGIONS = ("uz", "ru", "kz", "az")
+# `br` — brazilian phonk asosan YouTube orqali topiladi.
+_YT_TREND_REGIONS = ("uz", "ru", "kz", "az", "br", "en")
+_YT_TOP_REGIONS = ("uz", "ru", "en", "br", "kz", "az", "tr")
 
 # Ro'yxatlar sekin yig'iladi (o'nlab YouTube so'rovi) — yarim soat keshda turadi.
 _CHART_TTL = 30 * 60
@@ -727,33 +797,82 @@ async def _country_trend(region: str, limit: int) -> list[Track]:
     return _zip_sources(youtube.get(region) or [], apple)
 
 
+async def _youtube_top(order: list[str], local: str, per: int) -> dict[str, list[Track]]:
+    """YouTube: barcha davrlarning eng ko'p ko'rilgan kliplari (shu jumladan phonk)."""
+    jobs: list[tuple[str, str]] = []
+    for region in order:
+        if region != local and region not in _YT_TOP_REGIONS:
+            continue
+        take = 3 if region == local else 2
+        jobs += [(region, q) for q in _queries(region, "top")[:take]]
+    if not jobs:
+        return {}
+
+    rows = list(await asyncio.gather(*(_fetch(r, q, per, _SP_BY_VIEWS) for r, q in jobs)))
+    if not any(t for _, t in rows):
+        rows = list(await asyncio.gather(*(_fetch(r, q, per, None) for r, q in jobs)))
+
+    by_region: dict[str, list[Track]] = {}
+    for region, tracks in rows:
+        by_region.setdefault(region, []).extend(tracks)
+    for region, tracks in by_region.items():
+        tracks = _dedupe(tracks, len(tracks))
+        tracks.sort(key=lambda t: t.views, reverse=True)
+        by_region[region] = tracks
+    return by_region
+
+
+async def _country_top(region: str, limit: int) -> list[Track]:
+    """Bitta davlatning eng mashhur qo'shiqlari: Apple charti + YouTube xitlari (phonk ham)."""
+    per = max(14, limit // 2)
+
+    async def apple_one() -> list[Track]:
+        async with aiohttp.ClientSession(timeout=_TIMEOUT) as session:
+            _, tracks = await _apple_chart(session, region, limit)
+        return tracks
+
+    apple, youtube = await asyncio.gather(
+        apple_one(), _youtube_top([region], region, per)
+    )
+    # Apple — haqiqiy chart; YouTube — mahalliy xitlar + phonk kliplari
+    return _zip_sources(apple, youtube.get(region) or [])
+
+
+async def _world_top(local: str, limit: int) -> list[Track]:
+    """Dunyo bo'ylab eng mashhurlar: har bir davlat Apple charti + YouTube xitlari."""
+    order = [local] + [r for r in REGIONS if r != local]
+    per = max(12, limit // 3)
+
+    async def apple_all() -> dict[str, list[Track]]:
+        async with aiohttp.ClientSession(timeout=_TIMEOUT) as session:
+            rows = await asyncio.gather(*(_apple_chart(session, r) for r in order))
+        return {region: tracks for region, tracks in rows if tracks}
+
+    apple, youtube = await asyncio.gather(apple_all(), _youtube_top(order, local, per))
+
+    by_region: dict[str, list[Track]] = {}
+    for region in order:
+        a, y = apple.get(region) or [], youtube.get(region) or []
+        merged = _zip_sources(y, a) if region == local else _zip_sources(a, y)
+        if merged:
+            by_region[region] = merged
+
+    order = [r for r in order if by_region.get(r)]
+    weights = {r: (3 if r == local else (2 if r in _CORE_REGIONS else 1)) for r in order}
+    return _interleave(by_region, order, weights)
+
+
 async def _regional_top(local: str, limit: int) -> list[Track]:
     """Barcha davrlarning xitlari — foydalanuvchi mintaqasi repertuari bo'yicha."""
-    queries = _queries(local, "top")
-    per = limit // max(1, len(queries)) + 8
-
-    rows = await asyncio.gather(*(_fetch(local, q, per, _SP_BY_VIEWS) for q in queries))
-    batches = [tracks for _, tracks in rows if tracks]
-    if not batches:
-        rows = await asyncio.gather(*(_fetch(local, q, per, None) for q in queries))
-        batches = [tracks for _, tracks in rows if tracks]
-    if not batches:
-        return []
-
-    # YouTube har bir so'rov ichida ko'rishlar bo'yicha saralab beradi — biz esa
-    # so'rovlarni navbat bilan aralashtiramiz, shunda repertuar rang-barang bo'ladi.
-    pool: list[Track] = []
-    for row in range(max(len(b) for b in batches)):
-        for batch in batches:
-            if row < len(batch):
-                pool.append(batch[row])
-    return pool
+    return await _country_top(local, limit)
 
 
 async def charts(kind: str, lang: str = "uz", limit: int = 50, *, country: str = "") -> SearchResult:
     """Tayyor ro'yxat.
 
-    • `kind="top"` — foydalanuvchi mintaqasining barcha davrlardagi xitlari.
+    • `kind="top"` — eng mashhurlar:
+        · `country=""`      → dunyo bo'ylab aralash ro'yxat;
+        · `country="ru"` va h.k. → faqat o'sha davlatning xitlari.
     • `kind="new"` — hozirgi trend:
         · `country=""`      → dunyo bo'ylab aralash ro'yxat;
         · `country="ru"` va h.k. → faqat o'sha davlatning trendi.
@@ -780,8 +899,10 @@ async def charts(kind: str, lang: str = "uz", limit: int = 50, *, country: str =
             pool = await _country_trend(country, limit)
         elif kind == "new":
             pool = await _world_trend(local, limit)
+        elif kind == "top" and country:
+            pool = await _country_top(country, limit)
         else:
-            pool = await _regional_top(local, limit)
+            pool = await _world_top(local, limit)
 
         tracks = _dedupe(pool, limit)
         result = SearchResult(

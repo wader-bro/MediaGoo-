@@ -152,10 +152,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "🎤 <b>Ovozli xabar</b> — kuyni kuylang yoki eshittiring\n"
             "🎬 <b>Video</b> — videodagi fon musiqasini aniqlayman\n"
             "🖼 <b>Rasm</b> — skrinshotdagi yozuvni o'qiyman\n\n"
-            "🔥 <b>Top mashhur</b> — barcha davrlarning eng zo'r xitlari\n"
+            "🔥 <b>Top mashhur</b> — har bir davlatning eng zo'r xitlari\n"
             "📈 <b>Trend yangi</b> — shu haftaning dunyo trendlari\n\n"
-            "🌍 <i>Trendda 🇺🇿 o'zbek, 🇷🇺 rus, 🇬🇧 ingliz va boshqa davlatlarning "
-            "eng yangi qo'shiqlari birga chiqadi.</i>\n\n"
+            "🌍 <i>Top va Trendda 🇺🇿 o'zbek, 🇷🇺 rus, 🇧🇷 phonk va boshqa "
+            "davlatlarning qo'shiqlari chiqadi.</i>\n\n"
             "👇 Usulni tanlang:"
         ),
         "mu_btn_text": "✍️ Nomi / ijrochisi",
@@ -189,10 +189,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "mu_next": "Keyingi ▶️",
         "mu_btn_top": "🔥 Top mashhur",
         "mu_btn_trend": "📈 Trend yangi",
-        "mu_chart_top": "Eng mashhur qo'shiqlar",
+        "mu_chart_top": "Dunyo bo'ylab eng mashhurlar",
         "mu_chart_new": "Dunyo trendi — yangi qo'shiqlar",
-        "mu_chart_top_sub": "Barcha davrlarning eng ko'p tinglangan xitlari",
-        "mu_chart_new_sub": "Shu hafta chiqqan va eng ko'p ko'rilayotgan qo'shiqlar — 🇺🇿 🇷🇺 🇬🇧 va boshqa davlatlar",
+        "mu_chart_top_sub": "Har bir davlatning eng ko'p tinglangan xitlari — phonk ham ichida",
+        "mu_chart_new_sub": "Shu hafta chiqqan va eng ko'p ko'rilayotgan qo'shiqlar — 🇺🇿 🇷🇺 🇧🇷 phonk va boshqa davlatlar",
         "mu_list_chart": (
             "{icon} <b>{title}</b>\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
@@ -200,10 +200,17 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "🎵 <b>{n}</b> ta qo'shiq · 📄 {page}/{pages}-sahifa\n\n"
             "Yuklab olish uchun tanlang 👇"
         ),
-        "mu_chart_loading": "🔥 Ro'yxat tayyorlanmoqda…",
+        "mu_chart_loading": "🔥 Dunyo bo'ylab mashhurlar yig'ilmoqda…",
         "mu_chart_loading_new": "🌍 Dunyo bo'ylab trendlar yig'ilmoqda…",
 
-        # — Trend: davlat tanlash —
+        # — Top / Trend: davlat tanlash —
+        "mu_top_pick": (
+            "🔥 <b>TOP MASHHUR — DAVLATLAR</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "Qaysi davlatning <b>eng mashhur</b> qo'shiqlarini\n"
+            "ko'rmoqchisiz?\n\n"
+            "👇 Davlatni tanlang:"
+        ),
         "mu_trend_pick": (
             "🌍 <b>TREND — DAVLATLAR</b>\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
@@ -212,10 +219,18 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "👇 Davlatni tanlang:"
         ),
         "mu_country_loading": "🎧 {country} trendi yuklanmoqda…",
+        "mu_country_loading_top": "🔥 {country} top xitlari yuklanmoqda…",
         "mu_list_country": (
             "{flag} <b>{country} — hozirgi trend</b>\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
             "<i>Shu davlatda ayni paytda eng ko'p tinglanayotgan qo'shiqlar</i>\n\n"
+            "🎵 <b>{n}</b> ta qo'shiq · 📄 {page}/{pages}-sahifa\n\n"
+            "Yuklab olish uchun tanlang 👇"
+        ),
+        "mu_list_country_top": (
+            "{flag} <b>{country} — eng mashhurlar</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "<i>Shu davlatning eng ko'p tinglangan xitlari (phonk ham)</i>\n\n"
             "🎵 <b>{n}</b> ta qo'shiq · 📄 {page}/{pages}-sahifa\n\n"
             "Yuklab olish uchun tanlang 👇"
         ),
@@ -234,6 +249,15 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cn_az": "Ozarbayjon",
         "cn_de": "Germaniya",
         "cn_br": "Braziliya",
+        "cn_jp": "Yaponiya",
+        "cn_fr": "Fransiya",
+        "cn_it": "Italiya",
+        "cn_mx": "Meksika",
+        "cn_pl": "Polsha",
+        "cn_ua": "Ukraina",
+        "cn_id": "Indoneziya",
+        "cn_ca": "Kanada",
+        "cn_au": "Avstraliya",
         "mu_recognized": (
             "🎯 <b>Aniqlandi!</b>\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
@@ -627,10 +651,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "🎤 <b>Голосовое</b> — напойте или дайте послушать\n"
             "🎬 <b>Видео</b> — распознаю фоновую музыку\n"
             "🖼 <b>Картинка</b> — прочитаю текст со скриншота\n\n"
-            "🔥 <b>Топ популярных</b> — лучшие хиты всех времён\n"
+            "🔥 <b>Топ популярных</b> — хиты каждой страны\n"
             "📈 <b>В тренде</b> — мировые тренды этой недели\n\n"
-            "🌍 <i>В тренде вместе идут самые свежие песни 🇺🇿 узбекских, "
-            "🇷🇺 русских, 🇬🇧 английских и других исполнителей.</i>\n\n"
+            "🌍 <i>В Топе и Тренде — 🇺🇿 узбекские, 🇷🇺 русские, 🇧🇷 phonk "
+            "и песни других стран.</i>\n\n"
             "👇 Выберите способ:"
         ),
         "mu_btn_text": "✍️ Название / исполнитель",
@@ -664,10 +688,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "mu_next": "Вперёд ▶️",
         "mu_btn_top": "🔥 Топ популярных",
         "mu_btn_trend": "📈 В тренде",
-        "mu_chart_top": "Самые популярные песни",
+        "mu_chart_top": "Мировой топ — самые популярные",
         "mu_chart_new": "Мировой тренд — новые песни",
-        "mu_chart_top_sub": "Хиты всех времён с наибольшим числом прослушиваний",
-        "mu_chart_new_sub": "Вышли на этой неделе и набирают больше всего просмотров — 🇺🇿 🇷🇺 🇬🇧 и другие страны",
+        "mu_chart_top_sub": "Хиты каждой страны с наибольшим числом прослушиваний — включая phonk",
+        "mu_chart_new_sub": "Вышли на этой неделе и набирают больше всего просмотров — 🇺🇿 🇷🇺 🇧🇷 phonk и другие страны",
         "mu_list_chart": (
             "{icon} <b>{title}</b>\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
@@ -675,10 +699,16 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "🎵 <b>{n}</b> треков · 📄 Страница {page}/{pages}\n\n"
             "Выберите для скачивания 👇"
         ),
-        "mu_chart_loading": "🔥 Готовлю подборку…",
+        "mu_chart_loading": "🔥 Собираю хиты со всего мира…",
         "mu_chart_loading_new": "🌍 Собираю тренды со всего мира…",
 
-        # — Тренд: выбор страны —
+        # — Топ / Тренд: выбор страны —
+        "mu_top_pick": (
+            "🔥 <b>ТОП — СТРАНЫ</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "Хиты какой страны показать?\n\n"
+            "👇 Выберите страну:"
+        ),
         "mu_trend_pick": (
             "🌍 <b>ТРЕНД — СТРАНЫ</b>\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
@@ -686,10 +716,18 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "👇 Выберите страну:"
         ),
         "mu_country_loading": "🎧 Загружаю тренды: {country}…",
+        "mu_country_loading_top": "🔥 Загружаю топ: {country}…",
         "mu_list_country": (
             "{flag} <b>{country} — сейчас в тренде</b>\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
             "<i>Что слушают в этой стране прямо сейчас</i>\n\n"
+            "🎵 <b>{n}</b> треков · 📄 Страница {page}/{pages}\n\n"
+            "Выберите для скачивания 👇"
+        ),
+        "mu_list_country_top": (
+            "{flag} <b>{country} — самые популярные</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "<i>Главные хиты этой страны (включая phonk)</i>\n\n"
             "🎵 <b>{n}</b> треков · 📄 Страница {page}/{pages}\n\n"
             "Выберите для скачивания 👇"
         ),
@@ -708,6 +746,15 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cn_az": "Азербайджан",
         "cn_de": "Германия",
         "cn_br": "Бразилия",
+        "cn_jp": "Япония",
+        "cn_fr": "Франция",
+        "cn_it": "Италия",
+        "cn_mx": "Мексика",
+        "cn_pl": "Польша",
+        "cn_ua": "Украина",
+        "cn_id": "Индонезия",
+        "cn_ca": "Канада",
+        "cn_au": "Австралия",
         "mu_recognized": (
             "🎯 <b>Распознано!</b>\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
@@ -1090,10 +1137,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "🎤 <b>Voice message</b> — hum it or play it\n"
             "🎬 <b>Video</b> — I'll detect the background music\n"
             "🖼 <b>Image</b> — I'll read text from a screenshot\n\n"
-            "🔥 <b>Top popular</b> — the greatest hits of all time\n"
+            "🔥 <b>Top popular</b> — each country's greatest hits\n"
             "📈 <b>Trending new</b> — this week's worldwide trends\n\n"
-            "🌍 <i>The trend list mixes the freshest 🇺🇿 Uzbek, 🇷🇺 Russian, "
-            "🇬🇧 English and other countries' releases.</i>\n\n"
+            "🌍 <i>Top and Trend include 🇺🇿 Uzbek, 🇷🇺 Russian, 🇧🇷 phonk "
+            "and songs from other countries.</i>\n\n"
             "👇 Pick a method:"
         ),
         "mu_btn_text": "✍️ Title / artist",
@@ -1127,10 +1174,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "mu_next": "Next ▶️",
         "mu_btn_top": "🔥 Top popular",
         "mu_btn_trend": "📈 Trending new",
-        "mu_chart_top": "Most popular songs",
+        "mu_chart_top": "Worldwide top — most popular",
         "mu_chart_new": "Worldwide trending — new songs",
-        "mu_chart_top_sub": "All-time hits with the most plays",
-        "mu_chart_new_sub": "Released this week and racking up the most views — 🇺🇿 🇷🇺 🇬🇧 and other countries",
+        "mu_chart_top_sub": "Each country's most-played hits — including phonk",
+        "mu_chart_new_sub": "Released this week and racking up views — 🇺🇿 🇷🇺 🇧🇷 phonk and other countries",
         "mu_list_chart": (
             "{icon} <b>{title}</b>\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
@@ -1138,10 +1185,16 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "🎵 <b>{n}</b> tracks · 📄 Page {page}/{pages}\n\n"
             "Pick one to download 👇"
         ),
-        "mu_chart_loading": "🔥 Building the chart…",
+        "mu_chart_loading": "🔥 Collecting hits from around the world…",
         "mu_chart_loading_new": "🌍 Collecting trends from around the world…",
 
-        # — Trending: country picker —
+        # — Top / Trending: country picker —
+        "mu_top_pick": (
+            "🔥 <b>TOP — COUNTRIES</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "Whose <b>most popular</b> songs do you want to see?\n\n"
+            "👇 Pick a country:"
+        ),
         "mu_trend_pick": (
             "🌍 <b>TRENDING — COUNTRIES</b>\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
@@ -1149,10 +1202,18 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "👇 Pick a country:"
         ),
         "mu_country_loading": "🎧 Loading {country} trends…",
+        "mu_country_loading_top": "🔥 Loading {country} top hits…",
         "mu_list_country": (
             "{flag} <b>{country} — trending now</b>\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
             "<i>What this country is playing right now</i>\n\n"
+            "🎵 <b>{n}</b> tracks · 📄 Page {page}/{pages}\n\n"
+            "Pick one to download 👇"
+        ),
+        "mu_list_country_top": (
+            "{flag} <b>{country} — most popular</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "<i>This country's biggest hits (including phonk)</i>\n\n"
             "🎵 <b>{n}</b> tracks · 📄 Page {page}/{pages}\n\n"
             "Pick one to download 👇"
         ),
@@ -1171,6 +1232,15 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cn_az": "Azerbaijan",
         "cn_de": "Germany",
         "cn_br": "Brazil",
+        "cn_jp": "Japan",
+        "cn_fr": "France",
+        "cn_it": "Italy",
+        "cn_mx": "Mexico",
+        "cn_pl": "Poland",
+        "cn_ua": "Ukraine",
+        "cn_id": "Indonesia",
+        "cn_ca": "Canada",
+        "cn_au": "Australia",
         "mu_recognized": (
             "🎯 <b>Recognised!</b>\n"
             "━━━━━━━━━━━━━━━━━━━━\n"

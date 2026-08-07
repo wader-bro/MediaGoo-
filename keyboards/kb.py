@@ -216,7 +216,7 @@ def music_menu(lang: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
-                InlineKeyboardButton(text=t("mu_btn_top", lang), callback_data="muc:top"),
+                InlineKeyboardButton(text=t("mu_btn_top", lang), callback_data="muc:topick"),
                 InlineKeyboardButton(text=t("mu_btn_trend", lang), callback_data="muc:pick"),
             ],
             [
@@ -233,15 +233,18 @@ def music_menu(lang: str) -> InlineKeyboardMarkup:
     )
 
 
-def trend_countries(lang: str) -> InlineKeyboardMarkup:
-    """Trend bo'limi: davlatlar ro'yxati — «🇺🇿 O'zbekiston songs» ko'rinishida.
+def chart_countries(lang: str, kind: str) -> InlineKeyboardMarkup:
+    """Top yoki Trend: davlatlar ro'yxati.
 
-    Tugma bosilganda faqat o'sha davlatning hozirgi trend qo'shiqlari chiqadi.
+    kind="top" → eng mashhurlar; kind="new" → hozirgi trend.
     """
     from services.music import REGIONS
 
+    world_cb = "muc:top" if kind == "top" else "muc:new"
+    country_prefix = "mucp:" if kind == "top" else "muct:"
+
     rows: list[list[InlineKeyboardButton]] = [
-        [InlineKeyboardButton(text=f"🌍 {t('cn_world', lang)} songs", callback_data="muc:new")]
+        [InlineKeyboardButton(text=f"🌍 {t('cn_world', lang)} songs", callback_data=world_cb)]
     ]
 
     row: list[InlineKeyboardButton] = []
@@ -249,7 +252,7 @@ def trend_countries(lang: str) -> InlineKeyboardMarkup:
         row.append(
             InlineKeyboardButton(
                 text=f"{meta['flag']} {t(f'cn_{code}', lang)} songs",
-                callback_data=f"muct:{code}",
+                callback_data=f"{country_prefix}{code}",
             )
         )
         if len(row) == 2:
@@ -265,6 +268,16 @@ def trend_countries(lang: str) -> InlineKeyboardMarkup:
         ]
     )
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def trend_countries(lang: str) -> InlineKeyboardMarkup:
+    """Trend bo'limi: davlatlar ro'yxati."""
+    return chart_countries(lang, "new")
+
+
+def top_countries(lang: str) -> InlineKeyboardMarkup:
+    """Top mashhur: davlatlar ro'yxati."""
+    return chart_countries(lang, "top")
 
 
 # ──────────────────────── playlistlar bo'limi ───────────────────────
@@ -332,8 +345,12 @@ def music_page(
         ]
         rows.append(nav)
 
-    # Davlat trendida — boshqa davlatni tanlash uchun tez tugma
-    if chart.startswith("new"):
+    # Davlat top/trendida — boshqa davlatni tanlash uchun tez tugma
+    if chart.startswith("top"):
+        rows.append(
+            [InlineKeyboardButton(text=t("mu_btn_countries", lang), callback_data="muc:topick")]
+        )
+    elif chart.startswith("new"):
         rows.append(
             [InlineKeyboardButton(text=t("mu_btn_countries", lang), callback_data="muc:pick")]
         )
