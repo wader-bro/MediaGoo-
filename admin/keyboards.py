@@ -29,10 +29,13 @@ def panel() -> InlineKeyboardMarkup:
                 InlineKeyboardButton(text="📨 Ommaviy xabar", callback_data="adm:cast"),
             ],
             [
+                InlineKeyboardButton(text="🛡 Adminlar", callback_data="adm:admins"),
                 InlineKeyboardButton(text="⚙️ Sozlamalar", callback_data="adm:settings"),
-                InlineKeyboardButton(text="🔄 Yangilash", callback_data="adm:home"),
             ],
-            [InlineKeyboardButton(text="✖️ Yopish", callback_data="adm:close")],
+            [
+                InlineKeyboardButton(text="🔄 Yangilash", callback_data="adm:home"),
+                InlineKeyboardButton(text="✖️ Yopish", callback_data="adm:close"),
+            ],
         ]
     )
 
@@ -255,6 +258,39 @@ def user_card(user_id: int, banned: bool) -> InlineKeyboardMarkup:
     )
     return InlineKeyboardMarkup(
         inline_keyboard=[[action], [InlineKeyboardButton(text="◀️ Orqaga", callback_data="adm:users")]]
+    )
+
+
+# ────────────────────────────── adminlar ────────────────────────────
+
+def admins(items: list[dict]) -> InlineKeyboardMarkup:
+    """Adminlar ro'yxati. Asosiy (`.env`) adminda 🗑 tugmasi bo'lmaydi."""
+    b = InlineKeyboardBuilder()
+    for item in items:
+        label = f"{'👑' if item['owner'] else '🛡'} {item['name'][:26]} · {item['id']}"
+        if item["owner"]:
+            b.row(InlineKeyboardButton(text=label, callback_data="adm:am:noop"))
+        else:
+            b.row(
+                InlineKeyboardButton(text=label, callback_data="adm:am:noop"),
+                InlineKeyboardButton(text="🗑", callback_data=f"adm:am:rm:{item['id']}"),
+            )
+    b.row(InlineKeyboardButton(text="➕ Admin qo'shish", callback_data="adm:am:add"))
+    b.row(
+        InlineKeyboardButton(text="🔄 Yangilash", callback_data="adm:admins"),
+        InlineKeyboardButton(text="◀️ Orqaga", callback_data="adm:home"),
+    )
+    return b.as_markup()
+
+
+def admin_confirm_remove(user_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="🗑 Ha, olib tashlansin", callback_data=f"adm:am:rmyes:{user_id}"),
+                InlineKeyboardButton(text="◀️ Yo'q", callback_data="adm:admins"),
+            ]
+        ]
     )
 
 

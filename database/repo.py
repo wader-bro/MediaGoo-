@@ -689,6 +689,28 @@ async def toggle_flag(key: str) -> bool:
     return new
 
 
+# ── panel orqali qo'shilgan adminlar ──
+# Alohida jadval o'rniga sozlamalar kaliti: migratsiya kerak emas va
+# PostgreSQL/SQLite — ikkalasida ham bir xil ishlaydi.
+ADMINS_KEY = "extra_admins"
+
+
+async def extra_admins() -> list[int]:
+    """Bazadagi qo'shimcha adminlar ro'yxati."""
+    raw = await get_setting(ADMINS_KEY, "") or ""
+    out: list[int] = []
+    for chunk in raw.replace(" ", "").split(","):
+        if chunk.lstrip("-").isdigit():
+            value = int(chunk)
+            if value > 0 and value not in out:
+                out.append(value)
+    return out
+
+
+async def save_extra_admins(ids: list[int] | set[int]) -> bool:
+    return await set_setting(ADMINS_KEY, ",".join(str(i) for i in sorted(set(ids))))
+
+
 @safe(default=dict)
 async def all_settings() -> dict[str, str]:
     async with session_scope() as s:

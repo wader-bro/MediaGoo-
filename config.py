@@ -42,9 +42,43 @@ def _ids(*names: str) -> set[int]:
 ADMINS: set[int] = _ids("ADMIN_IDS", "ADMINS")
 ADMIN_IDS: set[int] = ADMINS
 
+# `.env` dagi adminlar — bular «asosiy» adminlar: panel orqali o'chirib
+# bo'lmaydi va bot qayta ishga tushganda ham har doim qoladi.
+# Panel orqali qo'shilganlari esa bazada saqlanadi (`extra_admins` sozlamasi).
+OWNER_IDS: frozenset[int] = frozenset(ADMINS)
+
 
 def is_admin(user_id: int | None) -> bool:
     return bool(user_id) and user_id in ADMIN_IDS
+
+
+def is_owner(user_id: int | None) -> bool:
+    """`.env` da yozilgan asosiy admin (paneldan olib tashlab bo'lmaydi)."""
+    return bool(user_id) and user_id in OWNER_IDS
+
+
+# MUHIM: `ADMIN_IDS` ni almashtirmaymiz, faqat ichini o'zgartiramiz —
+# boshqa modullar uni `from config import ADMIN_IDS` bilan olib qo'yishgan,
+# yangi to'plam yaratilsa ular eskisini ko'rib qolardi.
+def add_admin(user_id: int) -> bool:
+    """Yangi admin qo'shadi. Allaqachon admin bo'lsa — False."""
+    if user_id in ADMIN_IDS:
+        return False
+    ADMIN_IDS.add(user_id)
+    return True
+
+
+def remove_admin(user_id: int) -> bool:
+    """Adminlikni olib tashlaydi. Asosiy admin bo'lsa — False."""
+    if user_id in OWNER_IDS or user_id not in ADMIN_IDS:
+        return False
+    ADMIN_IDS.discard(user_id)
+    return True
+
+
+def extra_admin_ids() -> list[int]:
+    """Panel orqali qo'shilgan adminlar (asosiylardan tashqari)."""
+    return sorted(ADMIN_IDS - OWNER_IDS)
 
 
 # Bot yaratuvchisining @username'i — «Bot haqida» bo'limida ko'rsatiladi.
@@ -53,8 +87,12 @@ ADMIN_USERNAME: str = (os.getenv("ADMIN_USERNAME") or "").strip().lstrip("@")
 
 
 def owner_id() -> int:
-    """Asosiy admin (bot yaratuvchisi) ID si."""
-    return next(iter(sorted(ADMIN_IDS)), 0)
+    """Asosiy admin (bot yaratuvchisi) ID si.
+
+    Faqat `.env` dagilardan olinadi — paneldan qo'shilgan admin
+    tasodifan kichikroq ID bilan «egaga» aylanib qolmasligi uchun.
+    """
+    return next(iter(sorted(OWNER_IDS or ADMIN_IDS)), 0)
 
 DEFAULT_LANG: str = (os.getenv("DEFAULT_LANG") or "uz").strip().lower()
 

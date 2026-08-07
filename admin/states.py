@@ -29,3 +29,7 @@ class UserForm(StatesGroup):
 
 class RewardForm(StatesGroup):
     waiting_reward = State()
+
+
+class AdminForm(StatesGroup):
+    waiting_admin = State()

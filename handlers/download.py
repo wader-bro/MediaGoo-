@@ -1,14 +1,24 @@
 """MediaGo — 1-bo'lim: Instagram / YouTube / TikTok / Snapchat yuklovchisi.
 
+SHAXSIY CHATDA
+──────────────
 Havola yuborilganda <b>Video · Audio · Rasm · Info · Doira</b> tugmalari chiqadi.
 Tugmalar hech qachon yo'qolmaydi: bosilgani ✅ bilan belgilanadi, ammo
 qayta bosilsa yana ishlaydi — bitta havoladan hamma turdagi faylni olish mumkin.
+
+GURUH VA KANALLARDA
+───────────────────
+Tugmalar umuman ko'rsatilmaydi: havola tashlanishi bilan bot <b>faqat
+videoni</b> yuklab, o'sha xabarga javob qilib yuboradi. Guruhda menyu
+chiqarish ham, savol berish ham chatni bezovta qiladi — shuning uchun
+tanilmagan havola yoki xatolikda bot umuman jim turadi.
 """
 from __future__ import annotations
 
 import asyncio
 import contextlib
 import html
+import logging
 import re
 from pathlib import Path
 
@@ -24,10 +34,12 @@ from core.animations import Loader, keep_action, typing
 from core.i18n import t
 from core.states import Download
 from core.ui import edit_or_send, refresh_markup
+from database import repo
 from keyboards import kb
 from services import ads, downloader, videotools
 
 router = Router(name="download")
+log = logging.getLogger("mediago.download")
 
 # Bir vaqtning o'zida ko'p yuklamalarni cheklaymiz (serverni himoya qilish)
 _GATE = asyncio.Semaphore(3)
@@ -55,7 +67,14 @@ async def on_link(message: Message, state: FSMContext, lang: str) -> None:
 
 
 async def handle_link(message: Message, state: FSMContext, lang: str) -> None:
-    """Havolani tahlil qilib, format tugmalarini chiqaradi."""
+    """Havolani tahlil qilib, format tugmalarini chiqaradi.
+
+    Guruh va kanallarda tugmalar chiqmaydi — video darhol yuboriladi.
+    """
+    if message.chat.type != "private":
+        await group_auto_video(message, lang)
+        return
+
     url = downloader.find_url(message.text or message.caption)
     if not url:
         await message.answer(t("dl_bad_link", lang), reply_markup=kb.cancel_home(lang))
@@ -81,26 +100,7 @@ async def handle_link(message: Message, state: FSMContext, lang: str) -> None:
         with contextlib.suppress(Exception):
             await loader.stop()
 
-    token = storage.put_token(
-        {
-            "url": url,
-            "platform": info.platform,
-            "platform_name": info.platform_name,
-            "icon": info.icon,
-            "title": info.title,
-            "uploader": info.uploader,
-            "duration": info.duration,
-            "duration_str": info.duration_str,
-            "views_str": info.views_str,
-            "images": info.images,
-            "has_video": info.has_video,
-            "has_audio": info.has_audio,
-            "qualities": [
-                {"height": q.height, "size": q.size, "fps": q.fps} for q in info.qualities
-            ],
-            "used": set(),
-        }
-    )
+    token = storage.put_token(_pack(url, info))
 
     await state.clear()
     await message.answer(
@@ -113,6 +113,71 @@ async def handle_link(message: Message, state: FSMContext, lang: str) -> None:
         ),
         reply_markup=kb.download_formats(lang, token),
     )
+
+
+def _pack(url: str, info) -> dict:
+    """Tahlil natijasini tugmalar/yuklash uchun oddiy lug'atga o'giradi."""
+    return {
+        "url": url,
+        "platform": info.platform,
+        "platform_name": info.platform_name,
+        "icon": info.icon,
+        "title": info.title,
+        "uploader": info.uploader,
+        "duration": info.duration,
+        "duration_str": info.duration_str,
+        "views_str": info.views_str,
+        "images": info.images,
+        "has_video": info.has_video,
+        "has_audio": info.has_audio,
+        "qualities": [
+            {"height": q.height, "size": q.size, "fps": q.fps} for q in info.qualities
+        ],
+        "used": set(),
+    }
+
+
+# ────────────────────── guruh / kanal: to'g'ridan video ─────────────
+
+async def group_auto_video(message: Message, lang: str) -> None:
+    """Guruhda havola tashlansa — videoni darhol yuklab, javob qilib yuboradi.
+
+    Guruhda bot iloji boricha kam gapirishi kerak, aks holda uni chatdan
+    chiqarib yuborishadi. Shuning uchun bu yerda hech qanday menyu, savol
+    yoki «tushunmadim» yo'q: video chiqsa — yuboriladi, chiqmasa — jimlik.
+    """
+    url = downloader.find_url(message.text or message.caption)
+    if not url:
+        return
+
+    # Faqat tanilgan media saytlari. Guruhdagi oddiy havolalarga (yangilik,
+    # do'kon, hujjat…) bot umuman aralashmasligi kerak.
+    platform, _name, _icon = downloader.detect_platform(url)
+    if platform == "generic":
+        return
+
+    await typing(message.bot, message.chat.id, ChatAction.UPLOAD_VIDEO)
+    try:
+        info = await downloader.get_info(url)
+    except Exception as e:
+        log.info("Guruhda tahlil bo'lmadi (%s): %s", platform, _short_err(e))
+        return
+
+    if not info.has_video:
+        return
+
+    data = _pack(url, info)
+    async with _GATE:
+        try:
+            await _deliver_video(message, data, lang, announce=False, quiet=True)
+        except Exception as e:
+            log.warning("Guruhda yuklab bo'lmadi (%s): %s", platform, _short_err(e))
+            return
+
+    await storage.a(storage.bump, "downloads")
+    if message.from_user:
+        with contextlib.suppress(Exception):
+            await repo.log_download(message.from_user.id, "video", platform)
 
 
 # ──────────────────────────── tugmalar ──────────────────────────────
@@ -316,7 +381,7 @@ class _Progress:
 
 
 async def _send_cached(
-    message: Message, key: str, kind: str, data: dict, lang: str, token: str
+    message: Message, key: str, kind: str, data: dict, lang: str, token: str, quiet: bool = False
 ) -> bool:
     """Ilgari yuborilgan faylni `file_id` orqali bir zumda qaytaradi.
 
@@ -335,7 +400,7 @@ async def _send_cached(
             ChatAction.UPLOAD_VIDEO if kind == "video" else ChatAction.UPLOAD_VOICE,
         )
         if kind == "video":
-            await message.answer_video(
+            await _video_sender(message)(
                 video=cached["file_id"],
                 caption=await _caption(message, data, lang, "⚡️"),
                 duration=cached["duration"],
@@ -356,8 +421,29 @@ async def _send_cached(
         await storage.a(storage.drop_cached_media, key)
         return False
 
-    await message.answer(t("dl_from_cache", lang))
+    if not quiet:
+        await message.answer(t("dl_from_cache", lang))
     return True
+
+
+def _video_sender(message: Message):
+    """Videoni yuboruvchi funksiyani tanlaydi.
+
+    Shaxsiy chatda — oddiy xabar. Guruhda esa havola tashlangan xabarga
+    javob qilinadi, aks holda gavjum chatda video kimga tegishli ekani
+    bilinmay qoladi. Asl xabar yuklash davomida o'chirilgan bo'lsa,
+    video yo'qolib ketmasligi uchun javobsiz yuboriladi.
+    """
+    if message.chat.type == "private":
+        return message.answer_video
+
+    async def send(**kwargs):
+        try:
+            return await message.reply_video(**kwargs)
+        except TelegramBadRequest:
+            return await message.answer_video(**kwargs)
+
+    return send
 
 
 async def _guard_size(message: Message, path: Path, lang: str) -> bool:
@@ -376,6 +462,7 @@ async def _deliver_video(
     height: int | None = None,
     announce: bool = True,
     token: str = "",
+    quiet: bool = False,
 ) -> None:
     """Videoni yuboradi.
 
@@ -383,9 +470,13 @@ async def _deliver_video(
       1) limitga sig'adigan eng yuqori sifat avtomatik tanlanadi;
       2) baribir sig'masa — video qismlarga bo'lib ketma-ket yuboriladi.
     Shu tariqa uzun/og'ir videolar ham to'liq yetkaziladi.
+
+    `quiet` — guruh rejimi: faqat videoning o'zi yuboriladi, «Tayyor!» va
+    shunga o'xshash yordamchi xabarlar chiqmaydi.
     """
     if not data.get("has_video"):
-        await message.answer(t("dl_no_video", lang))
+        if not quiet:
+            await message.answer(t("dl_no_video", lang))
         return
 
     qualities = [
@@ -403,12 +494,18 @@ async def _deliver_video(
 
     # ── tez yo'l: shu video shu sifatda allaqachon Telegram'da bor ──
     key = f"dlv:{data['url']}:{target}"
-    if await _send_cached(message, key, "video", data, lang, token):
+    if await _send_cached(message, key, "video", data, lang, token, quiet=quiet):
         return
 
     prog = _Progress()
     loader = Loader(
-        message, t("dl_downloading", lang), frames="download", interval=0.6, percent_source=prog.read
+        message,
+        t("dl_downloading", lang),
+        frames="download",
+        # Guruhda xabar tahrirlash ham oqim chekloviga kiradi — sekinroq yangilaymiz,
+        # aks holda bitta yuklama guruhdagi limitni yeb qo'yadi.
+        interval=3.0 if quiet else 0.6,
+        percent_source=prog.read,
     )
     await loader.start()
     path: Path | None = None
@@ -441,7 +538,8 @@ async def _deliver_video(
         downloader.cleanup_many(parts)
         downloader.cleanup(path)
 
-    await message.answer(t("dl_done", lang))
+    if not quiet:
+        await message.answer(t("dl_done", lang))
 
 
 async def _send_one_video(
@@ -453,7 +551,7 @@ async def _send_one_video(
     stop = asyncio.Event()
     action = asyncio.create_task(keep_action(message.bot, message.chat.id, ChatAction.UPLOAD_VIDEO, stop))
     try:
-        return await message.answer_video(
+        return await _video_sender(message)(
             video=FSInputFile(path),
             caption=await _caption(message, data, lang, f"🎬 {meta.get('width', 0)}×{meta.get('height', 0)}"),
             duration=int(meta.get("duration") or 0),

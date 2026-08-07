@@ -181,6 +181,13 @@ async def main() -> None:
         if moved:
             log.info("Eski bazadan %s ta foydalanuvchi statistikaga qo'shildi", moved)
 
+        # Panel orqali qo'shilgan adminlar — ular `.env` da emas, bazada
+        from admin.admins import load_saved_admins
+
+        extra = await load_saved_admins()
+        if extra:
+            log.info("Panel orqali qo'shilgan %s ta admin tiklandi", extra)
+
         log.info(
             "Admin panel tayyor · adminlar: %s · baza: %s",
             len(ADMIN_IDS) or "yo'q",

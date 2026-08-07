@@ -7,10 +7,11 @@ from aiogram import Router
 
 
 def setup_admin_router() -> Router:
-    from admin import ads, broadcast, channels, panel, referrals, users
+    from admin import admins, ads, broadcast, channels, panel, referrals, users
 
     root = Router(name="admin")
     root.include_router(panel.router)
+    root.include_router(admins.router)
     root.include_router(channels.router)
     root.include_router(ads.router)
     root.include_router(referrals.router)

@@ -308,6 +308,55 @@ USER_UNBANNED = "✅ <b>{name}</b> blokdan chiqarildi."
 USER_SELF = "⚠️ O'zingizni bloklay olmaysiz."
 USER_ADMIN = "⚠️ Administratorni bloklab bo'lmaydi."
 
+# ────────────────────────────── adminlar ────────────────────────────
+
+ADMINS = (
+    "🛡 <b>ADMINLAR</b>\n"
+    "━━━━━━━━━━━━━━━━━━━━\n"
+    "Jami: <b>{count}</b> ta  <i>(asosiy: {owners} · qo'shilgan: {extra})</i>\n\n"
+    "{list}\n"
+    "👑 — <code>.env</code> dagi asosiy admin, olib tashlab bo'lmaydi.\n"
+    "🛡 — panel orqali qo'shilgan admin, 🗑 tugmasi bilan olib tashlanadi.\n\n"
+    "💡 <i>Admin botning barcha imkoniyatlariga ega bo'ladi: statistika,\n"
+    "ommaviy xabar, bloklash, reklama va sozlamalar.</i>"
+)
+
+ADMIN_ASK = (
+    "➕ <b>YANGI ADMIN</b>\n"
+    "━━━━━━━━━━━━━━━━━━━━\n"
+    "Kimni admin qilmoqchisiz? Yuboring:\n\n"
+    "• <code>@username</code>\n"
+    "• yoki raqamli <b>ID</b> — masalan <code>123456789</code>\n\n"
+    "💡 <i>@username bo'yicha topish uchun u kamida bir marta\n"
+    "botga <b>/start</b> bergan bo'lishi kerak. Aks holda ID yuboring —\n"
+    "ID har doim ishlaydi.</i>"
+)
+
+ADMIN_ADDED = "✅ <b>{name}</b> (<code>{id}</code>) endi admin.\n\n<i>Unga /admin buyrug'i ochildi.</i>"
+ADMIN_REMOVED = "🗑 <b>{name}</b> adminlikdan olib tashlandi."
+ADMIN_EXISTS = "ℹ️ <b>{name}</b> allaqachon admin."
+ADMIN_OWNER_LOCKED = "⚠️ Asosiy adminni (<code>.env</code>) paneldan olib bo'lmaydi."
+ADMIN_SELF_REMOVE = "⚠️ O'zingizni adminlikdan olib tashlay olmaysiz."
+ADMIN_NOT_FOUND = (
+    "😕 <b>Topilmadi</b>\n"
+    "━━━━━━━━━━━━━━━━━━━━\n"
+    "Bunday <code>@username</code> li foydalanuvchi bazada yo'q.\n\n"
+    "💡 U botga <b>/start</b> bermagan bo'lishi mumkin.\n"
+    "Uning raqamli <b>ID</b> sini yuboring — ID har doim ishlaydi."
+)
+ADMIN_NOTIFY = (
+    "🛡 <b>Sizga admin huquqi berildi</b>\n"
+    "━━━━━━━━━━━━━━━━━━━━\n"
+    "Endi /admin buyrug'i orqali boshqaruv paneliga kira olasiz."
+)
+ADMIN_DB_DOWN = (
+    "⚠️ <b>Baza ishlamayapti</b>\n"
+    "━━━━━━━━━━━━━━━━━━━━\n"
+    "Admin qo'shish mumkin, lekin u <b>saqlanmaydi</b> — bot qayta ishga\n"
+    "tushganda yo'qoladi. Doimiy qilish uchun <code>.env</code> dagi\n"
+    "<code>ADMIN_IDS</code> ga ham yozib qo'ying."
+)
+
 # ───────────────────────────── sozlamalar ───────────────────────────
 
 SETTINGS = (
